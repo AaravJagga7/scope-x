@@ -248,3 +248,31 @@ def test_local_cpu_quota_caps_busy_and_spares_idle(monkeypatch: pytest.MonkeyPat
     finally:
         busy.kill()
         idle.kill()
+
+
+def test_chaos_endpoint_requires_token_and_validates(client: TestClient) -> None:
+    assert client.post("/control/chaos", json={"action": "kill_one"}).status_code == 401
+    # With no local pid file in the test env, kill is a safe no-op but still gated + logged.
+    r = client.post("/control/chaos", json={"action": "kill_one"}, headers=AUTH)
+    assert r.status_code == 200 and "killed" in r.json()
+    assert client.post("/control/chaos", json={"action": "nope"}, headers=AUTH).status_code == 422
+    kinds = [e["kind"] for e in client.get("/control/events").json()["events"]]
+    assert "chaos_kill" in kinds
+
+
+def test_chaos_kill_terminates_backend_processes(monkeypatch: pytest.MonkeyPatch) -> None:
+    import subprocess
+    import sys
+    import time as _t
+
+    from livelab.control import chaos
+
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    monkeypatch.setattr(chaos, "backend_pids", lambda: [child.pid])
+    out = chaos.kill("kill_all")
+    assert out["killed"] == [child.pid]
+    for _ in range(20):
+        if child.poll() is not None:
+            break
+        _t.sleep(0.1)
+    assert child.poll() is not None  # process was actually killed

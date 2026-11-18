@@ -273,3 +273,9 @@ input[type="range"] { width: 100%; accent-color: var(--ink); }
 .inj-events .k.set { color: var(--s1); } .inj-events .k.revert, .inj-events .k.reset { color: var(--good); }
 .inj-events .k.rej { color: var(--bad); } .inj-events .k.load { color: var(--warn); }
 @media (max-width: 1000px) { .inj-grid { grid-template-columns: 1fr; } }
+/* Inject: hidden chaos panel */
+.panel.chaos { border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--border)); }
+.inj-chip.chaos-red { border-color: var(--bad); color: var(--bad); font-weight: 600; }
+.inj-chip.chaos-red:hover { background: color-mix(in srgb, var(--bad) 14%, var(--surface)); }
+.inj-chip.chaos-green { border-color: var(--good); color: var(--good); font-weight: 600; }
+.inj-chip.chaos-green:hover { background: color-mix(in srgb, var(--good) 14%, var(--surface)); }

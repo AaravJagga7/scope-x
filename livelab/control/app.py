@@ -29,7 +29,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from livelab.control import backends
+from livelab.control import backends, chaos
 from livelab.control.actuators import Actuator, SystemActuator, observed_heap_mb
 from livelab.control.state import ControlError, ControlState
 from livelab.control.store import BASE_DIR, EventStore
@@ -172,6 +172,25 @@ def create_app(*, token: str, store: EventStore | None = None, actuator: Actuato
     @app.get("/lab/backends")
     def lab_backends() -> dict[str, Any]:
         return backends.summary(PIDS_FILE)
+
+    @app.post("/control/chaos")
+    def control_chaos(body: dict[str, Any], request: Request, _: str = Depends(require_admin)) -> dict[str, Any]:
+        action = str(body.get("action", ""))
+        actor = actor_of(body.get("actor"), request)
+        if action in ("kill_one", "kill_all"):
+            out = chaos.kill(action)
+            store.append("chaos_kill", actor=actor, param="backends", new=action, reason=str(body.get("reason", ""))[:300],
+                         details=out)
+            return {"action": action, **out}
+        if action == "recover":
+            replicas = int(body.get("replicas") or len(chaos.backend_pids()) or 3)
+            try:
+                out = chaos.recover(replicas)
+            except (RuntimeError, OSError) as e:
+                raise HTTPException(502, str(e)) from e
+            store.append("chaos_recover", actor=actor, param="backends", new=replicas, details=out)
+            return {"action": action, **out}
+        raise HTTPException(422, "action must be kill_one, kill_all or recover")
 
     @app.get("/control/events")
     def events(since_id: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=5000),

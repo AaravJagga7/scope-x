@@ -1025,10 +1025,41 @@
     ["Cache on", [["cache_enabled", true, "all", 0]]],
   ];
   const ij = { params: {}, safe: true, sig: "", events: [], fz: null, load: null, profiles: null };
+  let injChaosBuf = "";
+  function injChaosKey(e) {
+    if (!$("#ij-chaos")) return;
+    injChaosBuf = (injChaosBuf + (e.key || "")).slice(-5).toLowerCase();
+    if (injChaosBuf === "chaos" && $("#ij-chaos").hidden) {
+      $("#ij-chaos").hidden = false;
+      $("#ij-chaos").scrollIntoView({ behavior: "smooth", block: "center" });
+      injMsg("Chaos mode unlocked ☠", false);
+    }
+  }
 
   const injFmt = (p, v) => p.type === "bool" ? (v ? "on" : "off") : p.type === "enum" ? (v === "timeout" ? "timeout" : `HTTP ${v}`)
     : `${+(+v).toFixed(p.type === "float" ? 1 : 0)}${p.unit ? " " + p.unit : ""}`;
   const injLeft = (iso) => { if (!iso) return "until reset"; const s = Math.max(0, (Date.parse(iso) - Date.now()) / 1000); return s >= 60 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")} left` : `${Math.ceil(s)} s left`; };
+
+  async function injChaos(path, body, msg) {
+    const el = $("#chaos-msg"); if (el) el.innerHTML = `<span class="muted">${esc(msg)}…</span>`;
+    try {
+      const r = await api(path, { method: "POST", body: JSON.stringify(body) });
+      if (el) el.innerHTML = `<span style="color:var(--good)">${esc(msg)} ✓</span> <span class="muted">${esc(JSON.stringify(r).slice(0, 120))}</span>`;
+      injLoadEvents();
+      return r;
+    } catch (e) { if (el) el.innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; }
+  }
+  function injWireChaos() {
+    const on = (id, fn) => { const b = $("#" + id); if (b) b.addEventListener("click", fn); };
+    on("chaos-laggy", () => injChaos("/api/inject/set", { param: "latency_ms", value: 600, target: "all", duration_s: 120, reason: "chaos: make it laggy" }, "Lagging the whole site by 600 ms"));
+    on("chaos-verylaggy", async () => {
+      await injChaos("/api/inject/set", { param: "latency_ms", value: 2000, target: "all", duration_s: 120, reason: "chaos: make it crawl" }, "Latency 2 s");
+      await injChaos("/api/inject/set", { param: "latency_jitter_ms", value: 1000, target: "all", duration_s: 120, reason: "chaos: make it crawl" }, "Adding jitter");
+    });
+    on("chaos-kill1", () => { if (confirm("Crash one Flutterzon backend process? It stays down until Recover.")) injChaos("/api/inject-chaos", { action: "kill_one" }, "Crashing 1 backend"); });
+    on("chaos-killall", () => { if (confirm("Crash ALL backend processes? The website goes fully down until you Recover.")) injChaos("/api/inject-chaos", { action: "kill_all" }, "Crashing ALL backends"); });
+    on("chaos-recover", () => injChaos("/api/inject-chaos", { action: "recover" }, "Restarting backends"));
+  }
 
   async function injectPage() {
     view.innerHTML = `
@@ -1054,12 +1085,27 @@
           <div class="panel" id="ij-active"></div>
           <div class="panel"><h3>Website response, live <span class="tiny">· real requests every 2 s · vertical lines = your changes</span></h3><div id="ij-legend"></div><div id="ij-chart"></div></div>
           <div class="panel" id="fz-card"><div class="muted small">Loading Flutterzon…</div></div>
+          <div class="panel chaos" id="ij-chaos" hidden>
+            <h3>☠ Chaos mode <span class="label-chip" style="background:color-mix(in srgb,var(--bad) 20%,var(--surface));color:var(--bad)">hidden</span></h3>
+            <div class="tiny" style="margin-bottom:10px">Deliberately break the Flutterzon website to watch it fail and recover. Local testbed only; every action is logged. Crashed backends stay down until you hit Recover.</div>
+            <div class="inj-presets">
+              <button class="inj-chip" id="chaos-laggy">Make it laggy (+600 ms)</button>
+              <button class="inj-chip" id="chaos-verylaggy">Make it crawl (+2 s, jittery)</button>
+              <button class="inj-chip chaos-red" id="chaos-kill1">💥 Crash 1 backend</button>
+              <button class="inj-chip chaos-red" id="chaos-killall">☠ Crash ALL backends</button>
+              <button class="inj-chip chaos-green" id="chaos-recover">♻ Recover backends</button>
+            </div>
+            <div id="chaos-msg" class="tiny" style="margin-top:8px"></div>
+          </div>
           <div class="panel"><h3>Event log</h3><ol class="inj-events" id="ij-events"></ol></div>
         </div>
       </div>`;
     $("#ij-safe").addEventListener("change", injSafe);
     $("#ij-reset").addEventListener("click", injReset);
     view.querySelector(".inj-presets").addEventListener("click", injPreset);
+    window.removeEventListener("keydown", injChaosKey);
+    window.addEventListener("keydown", injChaosKey);
+    injWireChaos();
     await Promise.all([injLoadParams(), injLoadEvents(), injLoadLoad(), injLoadFz()]);
     renderFz();
     every(injLoadParams, 2000); every(injLoadEvents, 2500); every(injLoadLoad, 2000); every(injLoadFz, 2000); every(renderFz, 2000);

@@ -83,7 +83,7 @@ app = FastAPI(title="Bazaaro", lifespan=lifespan)
 # changes the testbed or starts/stops tests needs the header ``x-lab-token``.
 LAB_TOKEN = os.getenv("LAB_TOKEN", "")
 _PROTECTED_PREFIXES = ("/api/testbed/apply", "/api/lab/slo", "/api/lab/tests", "/api/lab/shield/",
-                       "/api/flutterzon/mirror", "/api/inject/")
+                       "/api/flutterzon/mirror", "/api/inject/", "/api/inject-chaos")
 
 
 @app.middleware("http")
@@ -509,6 +509,13 @@ async def inject_reset() -> Any:
 async def inject_safe_mode(body: dict[str, Any]) -> Any:
     return await _relay("control", "POST", "/control/safe-mode",
                         {"enabled": bool(body.get("enabled", True)), "reason": "Inject page"})
+
+
+@app.post("/api/inject-chaos")
+async def inject_chaos(body: dict[str, Any]) -> Any:
+    allowed = {k: body[k] for k in ("action", "replicas") if k in body}
+    allowed["reason"] = "Inject page chaos"
+    return await _relay("control", "POST", "/control/chaos", allowed)
 
 
 @app.get("/api/inject-load")
