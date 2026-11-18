@@ -1,0 +1,36 @@
+# Prometheus for the Flutterzon backend (Task F3). Used by docker-compose.flutterzon.yml.
+# Kept separate from infra/prometheus/prometheus.yml (the Python microservices on 8001-8006).
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+  evaluation_interval: 5s
+
+rule_files:
+  - /etc/prometheus/rules.yml
+
+scrape_configs:
+  # Compose backend replicas: Docker DNS returns one A record per replica, so
+  # `docker compose up --scale backend=N` is picked up without config changes.
+  - job_name: flutterzon-backend
+    metrics_path: /metrics
+    dns_sd_configs:
+      - names: ["backend"]
+        type: A
+        port: 8000
+        refresh_interval: 5s
+    relabel_configs:
+      - target_label: deployment
+        replacement: compose
+
+  # Local (non-Docker) testbed started by the Makefile: livelab proxy on :8000 in
+  # front of node backends on :8105-8107 (FLUTTERZON_BACKEND_BASE_PORT). Down targets show up=0, never invented data.
+  - job_name: flutterzon-backend-local
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["host.docker.internal:8105", "host.docker.internal:8106", "host.docker.internal:8107"]
+        labels:
+          deployment: local-testbed
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

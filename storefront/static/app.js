@@ -3,7 +3,7 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const view = $("#view");
   const C = window.BZCharts;
-  const state = { health: null, testbed: null, timers: [], lab: { test: null, poll: null, whatif: null, whatifTimer: null, shieldPoll: null, drop: null } };
+  const state = { health: null, testbed: null, timers: [], lab: { test: null, poll: null, scale: null, shieldPoll: null, drop: null } };
   /** Interval that is cleared automatically when the user changes page. */
   const every = (fn, ms) => { const id = setInterval(fn, ms); state.timers.push(id); return id; };
   /** Where live results were measured (set by the server via SCOPEX_TESTBED_LABEL). */
@@ -17,10 +17,7 @@
   async function demoApi(path, opts) {
     const method = (opts.method || "GET").toUpperCase();
     let file = snapKey(path);
-    if (method !== "GET") {
-      if (path === "/api/lab/whatif" && opts.body === JSON.stringify(DEMO.whatif_default)) file = "lab_whatif.json";
-      else { const e = new Error("Read-only snapshot: run the lab locally (python -m storefront) to change settings or start tests."); e.status = 405; throw e; }
-    }
+    if (method !== "GET") { const e = new Error("Read-only snapshot: run the lab locally (python -m storefront) to change settings or start tests."); e.status = 405; throw e; }
     const res = await fetch("/snapshot/" + file);
     if (!res.ok) { const e = new Error("Not in this snapshot."); e.status = 404; throw e; }
     return res.json();
@@ -62,14 +59,16 @@
     list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
     sweep: '<path d="M3 20 9 13l4 4 8-11"/><path d="M15 6h6v6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    inject: '<path d="m18 2 4 4M17 7l3-3M19 9 9 19l-4 1 1-4L16 6l3 3ZM14 8l2 2M11 11l2 2"/>',
   };
   const icon = (name, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
   const PAGES = [
     { id: "overview", hash: "#/", label: "Overview", title: "Overview", sub: "Live state of the testbed, its constraints and recent runs." },
     { id: "live", hash: "#/live", label: "Live tests", title: "Live tests", sub: "Run sweeps, spikes and steady load against the local testbed and watch the SLO bound." },
-    { id: "model", hash: "#/model", label: "Model what-if", title: "Model what-if", sub: "Apply stored constraints to cluster configs you can't run on one machine. Simulated." },
+    { id: "model", hash: "#/model", label: "What-if (testbed)", title: "What-if on the real testbed", sub: "Change one infrastructure setting, re-run a real sweep at each value, and see how the measured SLO bound moves." },
     { id: "shield", hash: "#/shield", label: "Flash-sale shield", title: "Flash-sale shield", sub: "Waiting room, stock reservations and bot defence, plus the off-vs-on drop test." },
-    { id: "repo", hash: "#/repo", label: "Repository", title: "Constraint repository", sub: "Every stored constraint and its validity under static, HPA and vertical scaling." },
+    { id: "repo", hash: "#/repo", label: "Repository", title: "Constraint repository", sub: "Constraints measured on the real testbed, how they move when a setting changes, and how the model-learned rules hold up on real data." },
+    { id: "inject", hash: "#/inject", label: "Inject", title: "Inject: play with the Flutterzon website", sub: "Inject delays, errors, outages, slow databases, limits and load into the live Flutterzon website and watch it respond. Real requests, real measurements; every change is logged and faults switch themselves off." },
   ];
 
   function initShell() {
@@ -117,6 +116,84 @@
   };
   const statusPill = (s) => `<span class="status ${s === "done" ? "ok" : s === "running" ? "run" : s === "error" ? "bad" : ""}">${esc(s)}</span>`;
 
+  // ------------------------------------------------------------------ Flutterzon link
+  /** Flutterzon gets the same constraints as this Lab (relative to the Lab baseline) and is
+   *  measured with real requests through its proxy. Server side: storefront/flutterzon_link.py. */
+  const FZ_PARAM = { payment_latency_ms: "payment delay", payment_decline_pct: "payment declines", latency_ms: "checkout delay", db_max_pool_size: "DB pool" };
+  const fzVal = (k) => k.param === "payment_decline_pct" ? `${k.value}%` : k.param === "db_max_pool_size" ? `${k.value}` : `+${k.value} ms`;
+  function fzSpark(series, slo) {
+    if (!series || series.length < 2) return "";
+    const W = 160, H = 34, t0 = series[0].t, t1 = series[series.length - 1].t || t0 + 1;
+    const max = Math.max(slo * 1.2, ...series.map((x) => x.ms));
+    const X = (t) => ((t - t0) / Math.max(1, t1 - t0)) * W, Y = (v) => H - (Math.min(v, max) / max) * H;
+    const d = series.map((x, i) => `${i ? "L" : "M"}${X(x.t).toFixed(1)},${Y(x.ms).toFixed(1)}`).join("");
+    const errs = series.filter((x) => !x.ok).map((x) => `<circle cx="${X(x.t).toFixed(1)}" cy="${Y(x.ms).toFixed(1)}" r="2.5" class="e"/>`).join("");
+    return `<svg class="fz-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${Y(slo).toFixed(1)}" y2="${Y(slo).toFixed(1)}" class="slo"/><path d="${d}"/>${errs}</svg>`;
+  }
+  async function renderFz() {
+    const el = $("#fz-card");
+    if (!el) return;
+    let f;
+    try { f = await api("/api/flutterzon"); } catch (e) { el.innerHTML = `<div class="notice bad">Flutterzon link unavailable: ${esc(e.message)}</div>`; return; }
+    if (!$("#fz-card")) return;
+    const slo = state.health ? state.health.slo.p95_ms : 500;
+    const cls = { ok: "", warning: "warn", violated: "bad", "no data": "" };
+    const tiles = f.routes.map((r) => `<div class="fz-tile ${cls[r.health] || ""}">
+        <div class="fz-tile-head"><span>${esc(r.label)}</span><span class="fz-h ${esc(r.health.replace(" ", "-"))}">${esc(r.health)}</span></div>
+        <b>${r.n ? (r.last_status ? Math.round(r.last_ms) + "<small>ms</small>" : "no answer") : "–"}</b>
+        <div class="tiny">${r.n ? `p95 ${Math.round(r.p95_ms)} ms · err ${r.error_pct}% · n=${r.n}` : "no data"}</div>
+        ${fzSpark(r.series, slo)}</div>`).join("");
+    const sync = f.last_sync || {};
+    const byParam = Object.fromEntries((sync.results || []).map((x) => [x.param, x]));
+    const map = f.mapping.length ? f.mapping.map((k) => { const r = byParam[k.param];
+        return `<li><span>${esc(k.from)}</span><span class="arrow">→</span><b>${esc(FZ_PARAM[k.param])} ${esc(fzVal(k))}</b>
+          ${r ? `<span class="fz-out ${r.outcome === "refused" ? "bad" : ""}">${esc(r.outcome)}${r.error ? ": " + esc(r.error) : ""}</span>` : ""}</li>`; }).join("")
+      : `<li class="muted">${f.mirroring ? "Waiting for the Lab's first config…" : "Mirroring is off: Flutterzon stays at its own baseline."}</li>`;
+    const be = (f.backends || []);
+    const beUp = be.filter((b) => b.up);
+    const beTxt = be.length ? `${beUp.length}/${be.length} backends up` + (beUp.length ? ` · event-loop p99 ${Math.max(...beUp.map((b) => b.eventloop_lag_p99_ms || 0)).toFixed(1)} ms · DB pool ${beUp.reduce((a, b) => a + (b.db_pool_active || 0), 0)}/${beUp.reduce((a, b) => a + (b.db_pool_max || 0), 0)} in use` + (beUp.some((b) => b.db_pool_waiting) ? ` · <b class="bad-t">${beUp.reduce((a, b) => a + (b.db_pool_waiting || 0), 0)} waiting</b>` : "") : "")
+      : "backend health unavailable (control API down?)";
+    const L = f.load || {}, M = L.mirror || {};
+    const n1 = (v) => v == null ? "–" : (+v).toFixed(1);
+    let loadHtml;
+    if (!L.available) loadHtml = `<div class="fz-load"><b>Load on Flutterzon:</b> <span class="muted">load generator not running (<code>make livelab-load</code>), so Lab load tests are not mirrored.</span></div>`;
+    else if (L.state === "running") loadHtml = `<div class="fz-load ${L.generator_saturated ? "bad" : ""}"><b>Load on Flutterzon:</b> ${esc(L.profile)} · ${esc(L.phase || "")} ·
+        requested <b>${n1(L.requested_rps)}</b> req/s (5 s avg ${n1(L.requested_rps_window_avg)}) · achieved <b>${n1(L.achieved_rps)}</b> req/s ·
+        p95 ${L.p95_ms == null ? "–" : Math.round(L.p95_ms) + " ms"} · errors ${L.error_pct ?? "–"}%${L.rejected_pct ? ` · rejected ${L.rejected_pct}%` : ""} · ${Math.round(L.remaining_s || 0)} s left
+        ${L.generator_saturated ? `<br><b class="bad-t">Load generator saturated: ${esc((L.generator_reasons || []).join("; "))}. Achieved numbers are not a server limit.</b>` : ""}</div>`;
+    else loadHtml = `<div class="fz-load"><b>Load on Flutterzon:</b> idle <span class="muted">· Lab steady / flash / sweep tests send the same load here (ceiling ${L.max_rps ?? "–"} req/s)</span></div>`;
+    if (M.note) loadHtml += `<div class="tiny">${esc(M.note)}</div>`;
+    const MO = f.monitor;
+    let monHtml;
+    if (!MO) monHtml = `<div class="fz-load"><b>Server side (Prometheus):</b> <span class="muted">monitor not running (<code>make livelab-monitor</code>): no data.</span></div>`;
+    else if (!MO.prometheus_ok) monHtml = `<div class="fz-load bad"><b>Server side (Prometheus):</b> Prometheus unreachable: no data.</div>`;
+    else {
+      const O = MO.overall || {}, B = MO.bottleneck || {};
+      const pill = (st) => `<span class="fz-h ${esc(String(st).replace(" ", "-"))}">${esc(st)}</span>`;
+      const fmt = (v) => v == null ? "–" : Math.round(v) + " ms";
+      monHtml = `<div class="fz-load ${O.status === "violated" ? "bad" : ""}"><b>Server side (Prometheus):</b> ${pill(O.status)} · p95 ${fmt(O.p95_ms)} · ${O.rps ?? "–"} req/s · errors ${O.error_pct ?? "–"}% · ${O.instances_up}/${O.instances_total} instances
+        <div class="fz-groups">${(MO.groups || []).map((g) => `<span class="fz-chip ${esc(g.status.replace(" ", "-"))}">${esc(g.group)} ${fmt(g.p95_ms)}</span>`).join("")}</div>
+        <div class="tiny"><b>Likely bottleneck (heuristic, not a proven cause):</b> ${B.suspect ? `<b>${esc(B.suspect.replace("_", " "))}</b> · ` : ""}${esc(B.explanation || "–")}</div></div>`;
+    }
+    loadHtml = monHtml + loadHtml;
+    if (M.error) loadHtml += `<div class="notice bad">Load not mirrored: ${esc(M.error)}</div>`;
+    el.innerHTML = `
+      <div class="card-head"><div><h2>Flutterzon · same constraints, live</h2>
+        <div class="muted small">Real requests to the Flutterzon app every 2 s through its proxy (${esc(f.flutterzon_url)}). Lab config changes reach it within a second; Lab load tests run the same load on it.</div></div>
+        <label class="check fz-toggle"><input type="checkbox" id="fz-mirror" ${f.mirroring ? "checked" : ""}/> Mirror Lab constraints &amp; load</label></div>
+      ${!f.reachable ? `<div class="notice bad">Flutterzon is not answering at ${esc(f.flutterzon_url)}: no data (start it with <code>make up</code>).</div>` : ""}
+      ${sync.error ? `<div class="notice bad">Constraints not applied: ${esc(sync.error)}</div>` : ""}
+      <div class="fz-tiles">${tiles}</div>
+      ${loadHtml}
+      <div class="fz-foot"><ul class="fz-map">${map}</ul>
+        <div class="tiny">${beTxt}<br>Not mirrored: ${f.not_mirrored.map((n) => `<span title="${esc(n.why)}">${esc(n.setting)}</span>`).join(", ")} (hover for why). Payment is simulated in Flutterzon.</div></div>`;
+    $("#fz-mirror").addEventListener("change", async (e) => {
+      e.target.disabled = true;
+      try { await api("/api/flutterzon/mirror", { method: "POST", body: JSON.stringify({ enabled: e.target.checked }) }); } catch (err) { e.target.checked = !e.target.checked; }
+      renderFz();
+    });
+  }
+
   // ------------------------------------------------------------------ overview
   async function overviewPage() {
     view.innerHTML = `
@@ -124,6 +201,7 @@
         <div class="card-head"><div><h2>Quick stats</h2><div class="muted small">Live values from the testbed (last 30 s window)</div></div></div>
         <div class="tiles" id="tiles"></div>
       </section>
+      <section class="card" id="fz-card"><div class="muted small">Loading Flutterzon…</div></section>
       <div class="ov-grid">
         <section class="card">
           <div class="card-head"><div><h2>Statistics</h2><div class="muted small" id="stat-sub">Checkout p95 per offered load, latest boundary sweep</div></div>
@@ -139,14 +217,16 @@
       <section class="card">
         <div class="card-head"><div><h2>Test runs</h2><div class="muted small">Finished runs on this server (in-memory, last 20)</div></div>
           <div class="head-actions">
-            <select id="run-filter" aria-label="Filter runs"><option value="">All types</option><option>sweep</option><option>flash</option><option>steady</option><option>drop</option></select>
+            <select id="run-filter" aria-label="Filter runs"><option value="">All types</option><option>sweep</option><option>flash</option><option>steady</option><option>drop</option><option>scaling</option></select>
             <a class="btn" href="#/live">${icon("plus", 16)} New test</a></div></div>
         <div class="scroll-x" id="runs"></div>
       </section>`;
     $("#run-filter").addEventListener("change", renderRuns);
-    state.constraints = state.constraints || await api("/api/lab/constraints").catch(() => []);
+    state.repo = await api("/api/lab/repository").catch(() => state.repo || null);
     await refreshOverview();
     every(refreshOverview, 2500);
+    renderFz();
+    every(renderFz, 2000);
   }
 
   async function refreshOverview() {
@@ -164,7 +244,7 @@
     const p95 = h ? Math.max(h.store_p95_ms || 0, h.load_test_p95_ms || 0) : 0;
     const sweeps = hist.filter((x) => x.kind === "sweep" && x.result && x.result.observed_bound);
     const bound = sweeps.length ? sweeps[0].result.observed_bound.last_rps_meeting_slo : null;
-    const stored = (state.constraints || []).length;
+    const stored = state.repo ? state.repo.constraints.length : 0;
     const alive = tb ? tb.services.filter((s) => s.alive).length : 0;
     const t = (ic, v, k, cls = "") => `<div class="tile ${cls}"><span class="ic">${icon(ic, 18)}</span><b>${v}</b><span>${k}</span></div>`;
     el.innerHTML =
@@ -173,7 +253,7 @@
       t("alert", h ? h.error_pct + "<small>%</small>" : "–", "error rate", h && h.error_pct > h.slo.error_pct ? "bad" : "") +
       t("target", h ? h.slo.p95_ms + "<small>ms</small>" : "–", `SLO p95 · ≤ ${h ? h.slo.error_pct : 1}% err`, "dark") +
       t("sweep", bound != null ? bound + "<small>rps</small>" : "–", "last bound meeting SLO") +
-      t("repo", stored || "–", "stored constraints") +
+      t("repo", stored || "–", "measured constraints") +
       t("list", hist.length, "runs this session");
   }
 
@@ -199,6 +279,7 @@
       if (r.observed_bound) return `<code>${esc(r.observed_bound.constraint)}</code>`;
       if (r.recovered !== undefined) return r.recovered ? "recovered after spike" : "did not recover";
       if (r.meets_slo !== undefined) return r.meets_slo ? "meets SLO" : "violates SLO";
+      if (r.points) return `${esc(r.factor)}: ` + r.points.map((p) => `${p.value} → ${p.last_rps_meeting_slo ?? "none"}/${p.first_rps_violating_slo ?? "n.o."} rps`).join(" · ");
       if (r.arms) return r.arms.map((a) => `shield ${a.arm}: ${a.units_to_bots} to bots, ${a.oversold_units} oversold`).join(" · ");
       return x.status === "error" ? "error" : "–";
     };
@@ -253,7 +334,7 @@
         <div class="stack">
           <div class="panel controls">
             <h3>Testbed config <span class="label-chip live">${esc(LABEL())}</span></h3>
-            <div class="tiny" style="margin-bottom:10px">Apply = reset to a clean baseline and relaunch all six services with these settings. ${esc(tb.storage)}.</div>
+            <div class="tiny" style="margin-bottom:10px">Apply = reset to a clean baseline and relaunch all six services with these settings. ${esc(tb.storage)}. Payment latency, failure rate and order delay are also applied to Flutterzon (see the Flutterzon panel).</div>
             ${slider("checkout_workers", "Checkout workers (replicas)", 1, 8, 1, cfg.checkout_workers)}
             ${slider("inventory_workers", "Inventory workers", 1, 4, 1, cfg.inventory_workers)}
             ${slider("payment_latency_ms", "Payment latency (ms)", 0, 1000, 25, cfg.payment_latency_ms)}
@@ -281,6 +362,7 @@
           </div>
         </div>
         <div class="stack">
+          <div class="panel" id="fz-card"><div class="muted small">Loading Flutterzon…</div></div>
           <div class="kpis" id="t-kpis">${kpi("–", "checkout p95 (last s)")}${kpi("–", "error rate")}${kpi("–", "offered rps")}${kpi("–", "in-flight")}</div>
           <div class="panel"><h3>Latest result per experiment type <span class="label-chip live">${esc(LABEL())}</span></h3>
             <div class="tiny" style="margin-bottom:10px">Most recent finished run of each type on this server, at the testbed config it ran with. “Run again” loads that type into the test form.</div>
@@ -294,13 +376,15 @@
       </div>`;
     bindSliders(body);
     renderParams();
+    renderFz();
+    every(renderFz, 2000);
     $("#t-kind").addEventListener("change", renderParams);
     renderTbStatus(tb);
     $("#apply").addEventListener("click", async (e) => {
       e.target.disabled = true; e.target.textContent = "Resetting & relaunching…";
       const conf = Object.fromEntries(["checkout_workers", "inventory_workers", "payment_latency_ms", "payment_failure_rate", "order_delay_ms"].map((k) => [k, +$("#" + k).value]));
       conf.cache_enabled = $("#cache_enabled").checked;
-      try { renderTbStatus(await api("/api/testbed/apply", { method: "POST", body: JSON.stringify(conf) })); }
+      try { renderTbStatus(await api("/api/testbed/apply", { method: "POST", body: JSON.stringify(conf) })); setTimeout(renderFz, 800); }
       catch (err) { $("#tb-status").innerHTML = `<div class="notice bad">${esc(err.message)}</div>`; }
       e.target.disabled = false; e.target.textContent = "Apply & reset baseline";
     });
@@ -506,81 +590,186 @@
       ${h.map((x) => { const c = x.config, b = x.result.observed_bound; return `<tr><td>${c.checkout_workers}</td><td>${c.inventory_workers}</td><td>${c.payment_latency_ms}</td><td>${c.payment_failure_rate}</td><td>${c.cache_enabled ? "on" : "off"}</td><td><b>${b.last_rps_meeting_slo ?? "–"}</b></td><td>${b.first_rps_violating_slo ?? "none seen"}</td></tr>`; }).join("")}</table>`;
   }
 
-  // ---- model
+  // ---- what-if on the real testbed (scaling experiment)
+  const FACTORS = {
+    checkout_workers: { label: "Checkout workers", int: true, preset: "1, 2, 4", unit: "", fmt: (v) => `×${v}` },
+    inventory_workers: { label: "Inventory workers", int: true, preset: "1, 2, 4", unit: "", fmt: (v) => `×${v}` },
+    payment_latency_ms: { label: "Payment latency (ms)", preset: "50, 200, 400", unit: " ms", fmt: (v) => `${v} ms` },
+    payment_failure_rate: { label: "Payment failure rate", preset: "0, 0.01, 0.05", unit: "", fmt: (v) => `${v}` },
+    order_delay_ms: { label: "Order delay (ms)", preset: "0, 100, 300", unit: " ms", fmt: (v) => `${v} ms` },
+    cache_enabled: { label: "Product cache (1 = on, 0 = off)", int: true, preset: "1, 0", unit: "", fmt: (v) => (+v ? "cache on" : "cache off") },
+    db_pool_size: { label: "DB pool size", int: true, preset: "5, 10, 40", unit: "", fmt: (v) => `pool ${v}` },
+  };
+  const BASE_KNOBS = [
+    ["checkout_workers", "Checkout workers", 1, 8, 1], ["inventory_workers", "Inventory workers", 1, 4, 1],
+    ["payment_latency_ms", "Payment latency (ms)", 0, 1000, 25], ["payment_failure_rate", "Payment failure rate", 0, 0.2, 0.01],
+    ["order_delay_ms", "Order delay (ms)", 0, 500, 10], ["db_pool_size", "DB pool size", 1, 100, 1],
+  ];
+  const SERIES = ["--s1", "--s2", "--s3", "--s4", "--accent", "--ink-2"];
+
   async function modelTab() {
     const body = $("#lab-body");
-    const w = state.lab.whatifCfg || { replicas: 4, cpu_cores: 0.5, memory_mib: 1024, db_pool_size: 50, cache_enabled: true, target_rps: 300, workload: "flash_sale", mode: "static" };
-    state.lab.whatifCfg = w;
+    const tb = await api("/api/testbed");
+    const cfg = tb.config;
+    const factor = state.lab.scaleFactor || "checkout_workers";
     body.innerHTML = `
+      <div class="notice small"><span class="label-chip live">${esc(LABEL())}</span> Every value is a real run: the testbed is reset with that config, then a real boundary sweep is sent through the six services. No model and no stored JSON is used. Limits: one machine, “workers” are local processes (not Kubernetes pods), and CPU/memory limits can't be set locally, so they aren't offered.</div>
       <div class="lab-grid">
-        <div class="panel controls">
-          <h3>Cluster config <span class="label-chip model">model (simulated)</span></h3>
-          <div class="tiny" style="margin-bottom:10px">SCOPE-X queuing model + the Task 14D CPU capacity model. Shows how stored constraints apply to a configuration you can't run on one laptop.</div>
-          ${slider("w-replicas", "Checkout replicas", 1, 10, 1, w.replicas)}
-          <div class="field"><label>CPU limit per replica</label><select id="w-cpu">${[0.5, 1, 2, 4].map((c) => `<option value="${c}" ${+w.cpu_cores === c ? "selected" : ""}>${c} core${c === 1 ? "" : "s"}</option>`).join("")}</select></div>
-          <div class="field"><label>Memory limit</label><select id="w-mem">${[512, 1024, 2048].map((m) => `<option value="${m}" ${+w.memory_mib === m ? "selected" : ""}>${m >= 1024 ? m / 1024 + " GiB" : m + " MiB"}</option>`).join("")}</select></div>
-          ${slider("w-pool", "DB pool size", 5, 150, 5, w.db_pool_size)}
-          ${slider("w-rps", "Offered load (rps)", 10, 1500, 10, w.target_rps)}
-          <label class="check"><input type="checkbox" id="w-cache" ${w.cache_enabled ? "checked" : ""}/> Cache enabled</label>
-          <div class="field"><label>Workload mix</label><select id="w-work">${["flash_sale", "normal", "ramp", "viral_product", "slow_payment_api"].map((x) => `<option ${w.workload === x ? "selected" : ""}>${x}</option>`).join("")}</select></div>
-          <div class="field"><label>Scaling mode (which validity applies)</label><select id="w-mode">${["static", "hpa", "vertical"].map((x) => `<option ${w.mode === x ? "selected" : ""}>${x}</option>`).join("")}</select></div>
+        <div class="stack">
+          <div class="panel controls">
+            <h3>1 · What to change</h3>
+            <div class="field"><label for="s-factor">Factor</label><select id="s-factor">${Object.entries(FACTORS).map(([k, f]) => `<option value="${k}" ${k === factor ? "selected" : ""}>${f.label}</option>`).join("")}</select></div>
+            <div class="field"><label for="s-values">Values to test (2–6, first = baseline)</label><input id="s-values" value="${esc(state.lab.scaleValues || FACTORS[factor].preset)}"/></div>
+          </div>
+          <div class="panel controls">
+            <h3>2 · Everything else (held fixed)</h3>
+            <div id="s-base">${BASE_KNOBS.map(([k, l, mn, mx, st]) => slider("b-" + k, l, mn, mx, st, cfg[k])).join("")}
+              <label class="check"><input type="checkbox" id="b-cache_enabled" ${cfg.cache_enabled ? "checked" : ""}/> Product cache enabled</label></div>
+          </div>
+          <div class="panel controls">
+            <h3>3 · Sweep at each value</h3>
+            <div class="field"><label for="s-levels">Offered rps levels</label><input id="s-levels" value="50, 100, 150, 200, 250, 300, 350, 400"/></div>
+            ${slider("s-step", "Seconds per level", 3, 20, 1, 5)}
+            ${slider("s-share", "Share of checkouts (rest = browsing)", 0, 1, 0.05, 0.5)}
+            <div class="tiny" id="s-eta"></div>
+            <div style="display:flex;gap:8px"><button class="btn" id="s-run" style="flex:1">Run on real testbed</button><button class="btn danger" id="s-cancel" disabled>Stop</button></div>
+            <div id="s-msg"></div>
+          </div>
         </div>
         <div class="stack">
-          <div class="kpis" id="w-kpis"></div>
-          <div id="w-warn"></div>
-          <div class="panel"><h3>Predicted p95 vs offered load</h3><div id="w-legend1"></div><div id="w-curve"></div></div>
-          <div class="panel"><h3>How the SLO boundary moves with scale</h3>
-            <div class="tiny">Max rps the model keeps within SLO. Horizontal: vs replicas at the current CPU limit. Vertical: vs CPU limit at the current replica count. The dashed line is the DB-pool connection cap (K01: replicas ≤ pool / 6).</div>
-            <div id="w-legend2"></div><div id="w-bound"></div><div id="w-bound-cpu"></div></div>
-          <div class="panel"><h3>Stored constraints at this config</h3><div class="tiny" style="margin-bottom:8px">“Fires” = the rule's condition holds here (it predicts an SLO violation or a broken invariant). Validity = what the scaling study found for the selected mode.</div><div id="w-cons" class="scroll-x"></div></div>
+          <div class="kpis" id="s-kpis"></div>
+          <div class="panel"><h3>Measured SLO bound vs <span id="s-fname"></span></h3>
+            <div class="tiny">Highest offered load that met the SLO, and the first that broke it, at each value. A missing “first broken” point means no violation was seen up to the highest load tested.</div>
+            <div id="s-legend1"></div><div id="s-bound"></div></div>
+          <div class="panel"><h3>Checkout p95 vs offered load, one line per value</h3><div id="s-legend2"></div><div id="s-curves"></div></div>
+          <div class="panel"><h3>Live: per-second checkout p95 while the experiment runs</h3><div id="s-legend3"></div><div id="s-live"></div></div>
+          <div class="panel"><h3>Results</h3><div id="s-table" class="small muted">Run an experiment to see measured bounds.</div></div>
         </div>
       </div>`;
-    const read = () => ({
-      replicas: +$("#w-replicas").value, cpu_cores: +$("#w-cpu").value, memory_mib: +$("#w-mem").value, db_pool_size: +$("#w-pool").value,
-      target_rps: +$("#w-rps").value, cache_enabled: $("#w-cache").checked, workload: $("#w-work").value, mode: $("#w-mode").value,
-    });
-    const update = () => {
-      state.lab.whatifCfg = read();
-      clearTimeout(state.lab.whatifTimer);
-      state.lab.whatifTimer = setTimeout(runWhatIf, 180);
+    bindSliders(body, eta);
+    const fsel = $("#s-factor");
+    const lockBase = () => {
+      const f = fsel.value;
+      $("#s-fname").textContent = FACTORS[f].label.toLowerCase();
+      BASE_KNOBS.forEach(([k]) => { $("#b-" + k).disabled = k === f; });
+      $("#b-cache_enabled").disabled = f === "cache_enabled";
     };
-    bindSliders(body, update);
-    body.querySelectorAll("select, input[type=checkbox]").forEach((x) => x.addEventListener("change", update));
-    runWhatIf();
+    fsel.addEventListener("change", () => { state.lab.scaleFactor = fsel.value; $("#s-values").value = FACTORS[fsel.value].preset; lockBase(); eta(); });
+    ["#s-values", "#s-levels"].forEach((id) => $(id).addEventListener("input", eta));
+    $("#s-run").addEventListener("click", startScaling);
+    $("#s-cancel").addEventListener("click", async () => { if (state.lab.scale) await api(`/api/lab/tests/${state.lab.scale.id}/cancel`, { method: "POST" }); });
+    lockBase(); eta();
+    if (!state.lab.scale) {
+      const last = (await api("/api/lab/history").catch(() => [])).find((x) => x.kind === "scaling");
+      if (last) { try { state.lab.scale = await api(`/api/lab/tests/${last.id}`); } catch { state.lab.scale = { ...last, seconds: [], params: { factor: last.result.factor, values: [] } }; } }
+    }
+    renderScaling(state.lab.scale);
+    every(async () => {
+      if (!state.lab.scale || state.lab.scale.status !== "running") return;
+      try { state.lab.scale = await api(`/api/lab/tests/${state.lab.scale.id}`); }
+      catch (err) {
+        if (err.status === 404) { // server restarted: the run is gone from memory
+          state.lab.scale = { ...state.lab.scale, status: "lost", result: { ...(state.lab.scale.result || {}), current: null } };
+          renderScaling(state.lab.scale);
+          $("#s-msg").innerHTML = `<div class="notice bad small">The server restarted while this experiment was running, so it was interrupted. Sweeps that finished are still saved in data/experiments.</div>`;
+        }
+        return;
+      }
+      renderScaling(state.lab.scale);
+      if (state.lab.scale.status !== "running") pollHealth();
+    }, 1500);
   }
 
-  async function runWhatIf() {
-    const cfg = state.lab.whatifCfg;
-    const r = await api("/api/lab/whatif", { method: "POST", body: JSON.stringify(cfg) });
-    if (!$("#w-kpis")) return;
-    const slo = r.slo, cap = r.capacity;
-    $("#w-kpis").innerHTML = kpi(Math.round(r.prediction.p95_ms) + " ms", "predicted p95", r.prediction.p95_ms > slo.p95_ms ? "var(--bad)" : "var(--good)") +
-      kpi(r.prediction.error_pct + "%", "predicted errors", r.prediction.error_pct > slo.error_pct ? "var(--bad)" : "") +
-      kpi(Math.round(cap.max_safe_rps), "max rps within SLO") + kpi(cap.bottleneck.split(" ")[0], `bottleneck · ${cap.per_replica_rps} rps/replica`);
-    $("#w-warn").innerHTML = r.warnings.map((w) => `<div class="notice bad small">⚠️ ${esc(w)}</div>`).join("") +
-      `<div class="notice small">Frontend capacity <b>${cap.frontend_rps}</b> rps vs database <b>${cap.database_rps}</b> rps → <b>${esc(cap.bottleneck)}</b> binds first. Headroom at ${cfg.target_rps} rps: <b>${cap.headroom_pct}%</b>.</div>`;
-    const curve = [
-      { name: "predicted p95", color: C.css("--s1"), points: r.curve.map((p) => [p.rps, p.p95_ms]) },
-    ];
-    C.legend($("#w-legend1"), [{ name: "predicted p95 (ms)", color: C.css("--s1") }, { name: `SLO ${slo.p95_ms} ms`, color: C.css("--bad"), dash: true }, { name: "your load", color: C.css("--ink-2"), dash: true }]);
-    C.lineChart($("#w-curve"), { series: curve, xLabel: "offered rps", yLabel: "p95 ms", hLines: [{ y: slo.p95_ms, label: "SLO" }], vLines: [{ x: cfg.target_rps, label: `${cfg.target_rps} rps` }], yUnit: " ms", height: 240 });
-    C.legend($("#w-legend2"), [{ name: "max safe rps vs replicas", color: C.css("--s2") }, { name: "max safe rps vs CPU limit", color: C.css("--s3") }]);
-    C.lineChart($("#w-bound"), {
-      series: [{ name: "max safe rps", color: C.css("--s2"), points: r.boundary_by_replicas.map((b) => [b.replicas, b.max_safe_rps]), markers: true }],
-      xLabel: "checkout replicas", yLabel: "rps", vLines: [{ x: cap.max_replicas_by_pool, label: `pool cap: ${cap.max_replicas_by_pool} replicas` }, { x: cfg.replicas, label: "now", color: C.css("--s1") }], height: 220, yMin: 0,
+  const nums = (s) => s.split(/[,\s]+/).filter(Boolean).map(Number).filter((x) => isFinite(x));
+  function eta() {
+    if (!$("#s-eta")) return;
+    const v = nums($("#s-values").value).length, l = nums($("#s-levels").value).length, s = +$("#s-step").value;
+    const sec = v * (l * s + 8) + 8;
+    $("#s-eta").textContent = `${v} values × ${l} levels × ${s} s + resets ≈ ${Math.ceil(sec / 60)} min. Other tests are blocked while it runs; the starting config is restored at the end.`;
+  }
+
+  async function startScaling() {
+    const base = Object.fromEntries(BASE_KNOBS.map(([k]) => [k, +$("#b-" + k).value]));
+    base.cache_enabled = $("#b-cache_enabled").checked;
+    const params = { factor: $("#s-factor").value, values: nums($("#s-values").value), base, levels: nums($("#s-levels").value), step_seconds: +$("#s-step").value, checkout_share: +$("#s-share").value };
+    state.lab.scaleValues = $("#s-values").value;
+    try {
+      state.lab.scale = await api("/api/lab/tests", { method: "POST", body: JSON.stringify({ kind: "scaling", params }) });
+      $("#s-msg").innerHTML = "";
+      renderScaling(state.lab.scale);
+    } catch (err) { $("#s-msg").innerHTML = `<div class="notice bad small">${esc(err.message)}</div>`; }
+  }
+
+  function renderScaling(t) {
+    if (!$("#s-kpis")) return;
+    const running = !!t && t.status === "running";
+    $("#s-run").disabled = running; $("#s-cancel").disabled = !running;
+    const slo = state.health ? state.health.slo : { p95_ms: 500, error_pct: 1 };
+    const r = (t && t.result) || {}, pts = r.points || [];
+    const f = FACTORS[(t && t.params && t.params.factor) || r.factor || $("#s-factor").value];
+    const values = (t && t.params && t.params.values) || pts.map((p) => p.value);
+    const cur = r.current;
+    const last = t && t.seconds && t.seconds.length ? t.seconds[t.seconds.length - 1] : null;
+    $("#s-kpis").innerHTML =
+      kpi(t ? `${pts.length}/${values.length || "–"}` : "–", "values measured") +
+      kpi(cur ? esc(f.fmt(cur.value)) : t ? esc(t.status) : "idle", cur ? cur.phase : "status", running ? "var(--s1)" : "") +
+      kpi(running && last ? last.offered_rps : "–", "offered rps now") +
+      kpi(running && last ? Math.round(last.checkout_p95_ms) + " ms" : "–", "checkout p95 now", running && last && last.checkout_p95_ms > slo.p95_ms ? "var(--bad)" : "");
+    // bound vs factor
+    const xs = (p) => +p.value;
+    C.legend($("#s-legend1"), [{ name: "last rps meeting SLO", color: C.css("--good") }, { name: "first rps violating SLO", color: C.css("--bad") }]);
+    C.lineChart($("#s-bound"), {
+      series: [
+        { name: "last rps meeting SLO", color: C.css("--good"), markers: true, points: pts.filter((p) => p.last_rps_meeting_slo != null).map((p) => [xs(p), p.last_rps_meeting_slo]) },
+        { name: "first rps violating SLO", color: C.css("--bad"), markers: true, dash: true, points: pts.filter((p) => p.first_rps_violating_slo != null).map((p) => [xs(p), p.first_rps_violating_slo]) },
+      ],
+      xLabel: f.label, yLabel: "offered rps", height: 230, yMin: 0, xFmt: (v) => (f.int && !Number.isInteger(+v.toFixed(3)) ? "" : f.fmt(+v.toFixed(3))), empty: running ? "Waiting for the first value to finish…" : "No measured points yet",
     });
-    C.lineChart($("#w-bound-cpu"), {
-      series: [{ name: "max safe rps", color: C.css("--s3"), points: r.boundary_by_cpu.map((b) => [b.cpu_cores, b.max_safe_rps]), markers: true }],
-      xLabel: "CPU limit (cores)", yLabel: "rps", height: 200, yMin: 0, xFmt: (v) => +v.toFixed(2) + "",
-    });
-    $("#w-cons").innerHTML = `<table class="t"><tr><th>ID</th><th>rule (condition ⇒ violation)</th><th>fires here?</th><th>validity in ${esc(cfg.mode)} mode</th><th>static</th><th>HPA</th><th>vertical</th></tr>
-      ${r.constraints.map((c) => `<tr><td><b>${c.id}</b><div class="tiny">${esc(c.kind)}</div></td><td><code>${esc(c.rule)}</code></td><td>${c.fires ? '<span class="pill fires">fires</span>' : '<span class="pill">no</span>'}</td>
-        <td>${clsPill(c.validity)}</td><td>${clsPill(c.classes.static)}</td><td>${clsPill(c.classes.hpa)}</td><td>${clsPill(c.classes.vertical)}</td></tr>`).join("")}</table>`;
+    // p95 curves
+    const curves = pts.map((p, i) => ({ name: f.fmt(p.value), color: C.css(SERIES[i % SERIES.length]), markers: true, points: p.curve.filter((c) => c.checkout_p95_ms > 0).map((c) => [c.offered_rps, c.checkout_p95_ms]) }));
+    C.legend($("#s-legend2"), [...curves.map((c) => ({ name: c.name, color: c.color })), { name: `SLO ${slo.p95_ms} ms`, color: C.css("--bad"), dash: true }]);
+    C.lineChart($("#s-curves"), { series: curves, xLabel: "offered rps", yLabel: "checkout p95 ms (log)", logY: true, hLines: [{ y: slo.p95_ms, label: "SLO" }], height: 260, empty: "No measured curves yet" });
+    // live
+    const secs = (t && t.seconds) || [];
+    const vals = [...new Set(secs.map((s) => s.value))];
+    const live = vals.map((v, i) => ({ name: f.fmt(v), color: C.css(SERIES[i % SERIES.length]), points: secs.filter((s) => s.value === v && s.checkout_p95_ms > 0).map((s) => [s.t, s.checkout_p95_ms]) }));
+    C.legend($("#s-legend3"), live.map((l) => ({ name: l.name, color: l.color })));
+    C.lineChart($("#s-live"), { series: live, xLabel: "seconds", yLabel: "ms (log)", logY: true, hLines: [{ y: slo.p95_ms, label: "SLO" }], height: 200, empty: "Starts streaming when an experiment runs" });
+    // table
+    if (!t) return;
+    if (t.status === "error") $("#s-msg").innerHTML = `<div class="notice bad small">${esc(t.error)}</div>`;
+    if (!pts.length) { $("#s-table").innerHTML = running ? `<span class="muted">Running… resetting the testbed and sweeping ${esc(f.fmt(values[0]))} first.</span>` : `<span class="muted">No completed values.</span>`; return; }
+    $("#s-table").innerHTML = `<div class="scroll-x"><table class="t"><tr><th>${esc(f.label)}</th><th>last rps OK</th><th>first rps ✗</th><th>tested</th><th>worst p95</th><th>vs first value</th><th>sweep</th></tr>
+      ${pts.map((p, i) => `<tr><td><b>${esc(f.fmt(p.value))}</b>${i === 0 ? '<div class="tiny">baseline</div>' : ""}</td>
+        <td>${p.last_rps_meeting_slo ?? "none"}</td><td>${p.first_rps_violating_slo ?? '<span class="tiny">not observed</span>'}</td>
+        <td class="tiny">${p.tested_rps ? `${p.tested_rps[0]}–${p.tested_rps[1]} rps` : "–"}${p.client_saturated_steps.length ? `<br>⚠️ client saturated at ${p.client_saturated_steps.join(", ")}` : ""}${p.aborted ? `<br>${esc(p.aborted)}` : ""}</td>
+        <td>${p.worst_p95_ms != null ? Math.round(p.worst_p95_ms) + " ms" : "–"}</td>
+        <td class="small">${i === 0 ? "–" : esc(p.vs_first || (running ? "pending" : "–"))}</td><td><code>${esc(p.sweep_id)}</code></td></tr>`).join("")}</table></div>
+      <div class="tiny" style="margin-top:8px">${t.status === "running" ? "Running." : `Status <b>${esc(t.status)}</b>. Testbed restored to its starting config${r.restore_error ? ` <b>failed: ${esc(r.restore_error)}</b>` : ""}.`}${r.saved_to ? ` Saved to <code>${esc(r.saved_to)}</code>.` : ""} “Not observed” means no SLO violation within the tested range, not that the constraint is gone.</div>`;
   }
 
 
   // ---- flash-sale shield
   const toggle = (id, label, on, hint) => `<label class="check"><input type="checkbox" id="${id}" ${on ? "checked" : ""}/> <span><b>${label}</b>${hint ? `<br><span class="tiny">${hint}</span>` : ""}</span></label>`;
+
+  /** The same shield in front of the Flutterzon website (at its proxy, mirrored from this page). */
+  async function renderShieldFz() {
+    const el = $("#sh-fz"); if (!el) return;
+    let f; try { f = await api("/api/flutterzon"); } catch (e) { el.innerHTML = `<h3>On the Flutterzon website</h3><div class="notice bad small">${esc(e.message)}</div>`; return; }
+    const S = f.shield || {};
+    if (!$("#sh-fz")) return;
+    if (!S.available) { el.innerHTML = `<h3>On the Flutterzon website</h3><div class="notice bad small">Flutterzon proxy not reachable: no data (start everything with <code>make livelab-up</code>).</div>`; return; }
+    const L = S.layers || {}, C = S.counters || {};
+    const on = (b) => `<span class="fz-chip ${b ? "ok" : ""}">${b ? "on" : "off"}</span>`;
+    const n = (k) => C[k] || 0;
+    el.innerHTML = `<h3>On the Flutterzon website <span class="label-chip live">${S.guarding ? "guarding" : "inactive"}</span></h3>
+      <div class="tiny" style="margin-bottom:8px">Same settings, enforced at the Flutterzon proxy (:8000) for the website's add-to-cart and checkout. ${f.mirroring ? "" : "<b>Mirroring is off</b>: the website runs without the shield."}</div>
+      <div class="fz-groups">waiting room ${on(L.waiting_room)} drop mode ${on(L.force_queue)} bot defence ${on(L.bot_defense)} reservations <span class="fz-chip" title="${esc(S.reservations_note || "")}">not applied</span></div>
+      <div class="kpis" style="margin-top:8px">${kpi(S.room_open ? "open" : "closed", "waiting room")}${kpi(S.queue_length ?? 0, "in queue")}${kpi(S.admitted_total ?? 0, "admitted")}${kpi(S.purchase_rps ?? 0, "purchase req/s")}</div>
+      <div class="tiny" style="margin-top:8px">refused: ${n("queue_required")} sent to queue · ${n("challenged")} challenged · ${n("blocked")} blocked as bots · ${n("rate_limited_ip") + n("rate_limited_device")} rate-limited · ${n("pow_solved")} verifications solved${S.wait_p95_s != null ? ` · queue wait p95 ${S.wait_p95_s} s` : ""}</div>
+      <div class="tiny">Reservations are not applied on Flutterzon: it has no stock-hold mechanism (its checkout reads and writes stock without a transaction).</div>
+      ${S.sync && S.sync.error ? `<div class="notice bad small">${esc(S.sync.error)}</div>` : ""}`;
+  }
 
   async function shieldTab() {
     const body = $("#lab-body");
@@ -590,8 +779,8 @@
       <div class="lab-grid">
         <div class="stack">
           <div class="panel controls">
-            <h3>Shield layers <span class="label-chip live">live on this store</span></h3>
-            <div class="tiny" style="margin-bottom:8px">Changes apply instantly to real shoppers (no restart). The shield guards add-to-cart and checkout; browsing stays open.</div>
+            <h3>Shield layers <span class="label-chip live">this store + Flutterzon</span></h3>
+            <div class="tiny" style="margin-bottom:8px">Changes apply instantly to real shoppers (no restart), on this store and on the Flutterzon website (at its proxy, within a second). The shield guards add-to-cart and checkout; browsing stays open.</div>
             ${toggle("sh-waiting_room", "Virtual waiting room", c.waiting_room, "Queue new shoppers when traffic passes a threshold")}
             ${toggle("sh-force_queue", "Drop mode: always queue", c.force_queue, "Queue everyone, regardless of load")}
             ${toggle("sh-reservations", "Stock reservation with TTL", c.reservations, "Add-to-cart holds stock; unpaid holds expire")}
@@ -629,6 +818,7 @@
           </div>
         </div>
         <div class="stack">
+          <div class="panel" id="sh-fz"><h3>On the Flutterzon website</h3><div class="muted small">Loading…</div></div>
           <div class="kpis" id="sh-kpis"></div>
           <div class="panel"><h3>Shield right now</h3><div id="sh-legend"></div><div id="sh-chart"></div><div id="sh-counters" class="tiny"></div></div>
           <div class="panel"><h3>Drop test: stock over time</h3><div id="d-legend1"></div><div id="d-stock-chart"></div>
@@ -648,9 +838,11 @@
     $("#d-run").addEventListener("click", startDrop);
     $("#d-cancel").addEventListener("click", async () => { if (state.lab.drop) await api(`/api/lab/tests/${state.lab.drop.id}/cancel`, { method: "POST" }); });
     renderShield(st);
+    renderShieldFz();
     state.lab.shieldPoll = setInterval(async () => {
       if (!$("#sh-kpis")) return clearInterval(state.lab.shieldPoll);
       try { renderShield(await api("/api/lab/shield")); } catch { /* ignore */ }
+      renderShieldFz();
       if (state.lab.drop && state.lab.drop.status === "running") {
         state.lab.drop = await api(`/api/lab/tests/${state.lab.drop.id}`);
         renderDrop(state.lab.drop);
@@ -737,21 +929,356 @@
       <div class="tiny" style="margin-top:6px">Oversold = units confirmed to buyers minus units in stock. A human who “tried” added to cart and didn't abandon.</div>`;
   }
 
-  // ---- repository
+  // ---- repository (real testbed runs only)
+  const KNOB_SHORT = { checkout_workers: "checkout ×", inventory_workers: "inventory ×", payment_latency_ms: "pay ms", payment_failure_rate: "pay fail", order_delay_ms: "order ms", cache_enabled: "cache", db_pool_size: "pool" };
+  const cfgText = (c, base) => Object.keys(KNOB_SHORT).filter((k) => k in c).map((k) => {
+    const v = k === "cache_enabled" ? (c[k] ? "on" : "off") : c[k];
+    const changed = base && c[k] !== base[k];
+    return `<span class="${changed ? "chg" : ""}">${KNOB_SHORT[k]} ${v}</span>`;
+  }).join(" · ");
+  const pct = (v) => (v == null ? "–" : Math.round(v * 100) + "%");
+  const verdictPill = (v) => `<span class="pill ${v.startsWith("consistent") ? "valid" : v.startsWith("contradicted") ? "violated" : v.startsWith("partially") ? "shifted" : ""}">${esc(v)}</span>`;
+  const transferPill = (c) => `<span class="pill ${c.startsWith("unchanged") ? "valid" : c.startsWith("shifted") || c.startsWith("bound appeared") ? "shifted" : c.startsWith("violated") ? "violated" : ""}">${esc(c.split(":")[0].split(" (")[0])}</span>`;
+
   async function repoTab() {
     const body = $("#lab-body");
-    const reg = await api("/api/lab/constraints");
-    const alpha = reg.length ? reg[0].alpha : null;
-    body.innerHTML = `<div class="panel" style="margin-top:16px">
-      <h3>Constraint repository: validity by scaling mode</h3>
-      <div class="tiny" style="margin-bottom:10px">Merged from <code>data/constraints_summary.json</code> (static, Task 12), <code>hpa_transfer_summary.json</code> (HPA, 14C) and <code>vertical_transfer_summary.json</code> (vertical, 14D). Simulated studies; “disappeared” means not observed within the tested region.${alpha ? ` Fitted CPU scaling exponent α = ${alpha}.` : ""}</div>
-      <div class="scroll-x"><table class="t"><tr><th>ID</th><th>rule</th><th>static</th><th>HPA</th><th>vertical</th><th>evidence</th></tr>
-      ${reg.map((c) => `<tr><td><b>${c.id}</b><div class="tiny">${esc(c.kind)}</div></td><td><code>${esc(c.rule)}</code></td><td>${clsPill(c.classes.static)}</td><td>${clsPill(c.classes.hpa)}</td><td>${clsPill(c.classes.vertical)}</td>
-        <td class="tiny">${esc([c.evidence.hpa && "HPA: " + c.evidence.hpa, c.evidence.vertical && "Vertical: " + c.evidence.vertical].filter(Boolean).join(" · ").slice(0, 320))}</td></tr>`).join("")}</table></div></div>`;
+    const R = await api("/api/lab/repository");
+    state.repo = R;
+    const base = R.baseline_config, L = R.learned;
+    const when = (ts) => (ts ? new Date(ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–");
+    body.innerHTML = `
+      <div class="notice small"><span class="label-chip live">${esc(LABEL())}</span> Built only from real runs saved in <code>data/experiments</code>: ${R.sweeps} real sweep${R.sweeps === 1 ? "" : "s"} so far. Every Live-tests sweep and every What-if value adds to it. No queuing model is used. “Not observed” means no violation within the tested region, which is always shown.</div>
+      <div class="panel">
+        <h3>Measured constraints, one per testbed config</h3>
+        <div class="tiny" style="margin-bottom:10px">Latest sweep per config; repeats are listed so you can see whether the bound is stable. Changed settings vs the baseline config are highlighted.</div>
+        ${R.constraints.length ? `<div class="scroll-x"><table class="t"><tr><th>config</th><th>constraint (latest run)</th><th>status</th><th>tested</th><th>repeats</th><th>evidence</th></tr>
+        ${R.constraints.map((c) => `<tr><td class="tiny">${c.is_baseline ? "<b>baseline</b><br>" : ""}${cfgText(c.config, base)}</td>
+          <td><code>${esc(c.constraint)}</code></td>
+          <td><span class="pill ${c.status === "observed" ? "valid" : c.status === "violated everywhere" ? "violated" : ""}">${esc(c.status)}</span></td>
+          <td class="tiny">${c.tested_rps[0]}–${c.tested_rps[1]} rps${c.client_saturated_steps.length ? `<br>⚠️ client saturated at ${c.client_saturated_steps.join(", ")}` : ""}</td>
+          <td class="tiny">${c.repeats}× ${c.repeats > 1 ? (c.stable ? "· stable" : `· <b>unstable</b>: ${c.repeat_intervals.map((i) => `(${i[0] ?? "–"}, ${i[1] ?? "–"}]`).join(" ")}`) : "· repeat to check stability"}</td>
+          <td class="tiny">${c.evidence.slice(0, 3).map((e) => `<code>${esc(e.sweep_id)}</code> ${when(e.started_at)}`).join("<br>")}${c.evidence.length > 3 ? `<br>+${c.evidence.length - 3} more` : ""}</td></tr>`).join("")}</table></div>`
+        : `<div class="empty">No real sweeps saved yet. Run a boundary sweep on <a href="#/live">Live tests</a> or an experiment on <a href="#/model">What-if</a>.</div>`}
+      </div>
+      <div class="panel">
+        <h3>Transfer: how the constraint moves when one setting changes</h3>
+        <div class="tiny" style="margin-bottom:10px">Paired: each value is compared with the first value of the <i>same</i> What-if experiment, measured minutes earlier, which controls for drift between runs. “Within noise” means the new bound lies inside the run-to-run spread seen when the first value's config was repeated.</div>
+        ${R.transfer.length ? `<div class="scroll-x"><table class="t"><tr><th>setting</th><th>from → to</th><th>class</th><th>bound: from → to</th><th>held fixed</th><th>tested</th><th>experiment</th></tr>
+        ${R.transfer.map((t) => `<tr><td><b>${esc(t.label)}</b></td><td>${esc(String(t.baseline_value))} → <b>${esc(String(t.value))}</b></td>
+          <td>${transferPill(t.classification)}${t.within_noise ? '<div class="tiny"><b>within noise</b></div>' : ""}</td>
+          <td class="small">${esc(t.classification.includes(":") ? t.classification.split(": ").slice(1).join(": ") : t.classification)}${t.baseline_spread ? `<div class="tiny">first value's last-OK spread over repeats: ${t.baseline_spread[0]}–${t.baseline_spread[1]} rps</div>` : '<div class="tiny">first value not repeated yet: noise unknown</div>'}</td>
+          <td class="tiny">${t.base_is_default ? "baseline config" : cfgText(t.held_fixed, base)}</td>
+          <td class="tiny">${t.tested_rps[0]}–${t.tested_rps[1]} rps${t.client_saturated_steps.length ? `<br>⚠️ client saturated at ${t.client_saturated_steps.join(", ")}` : ""}</td>
+          <td class="tiny"><code>${esc(t.experiment)}</code><br>${when(t.started_at)}</td></tr>`).join("")}</table></div>`
+        : `<div class="empty">No What-if experiments saved yet. Run one on <a href="#/model">What-if</a>.</div>`}
+        <div class="tiny" style="margin-top:10px">${R.not_measurable.map((m) => `<b>${esc(m.mode)}</b>: not measured (${esc(m.why)})`).join(" · ")}.</div>
+      </div>
+      <div class="panel">
+        <h3>Model-learned rules checked against real data</h3>
+        <div class="tiny" style="margin-bottom:10px">Rules the discovery pipeline learned from the simulated dataset (<span class="label-chip model">verified in model</span>), evaluated on every real sweep step (<span class="label-chip live">validated on testbed</span>). A step counts as a violation when checkout p95 &gt; ${L.threshold_ms ?? 500} ms. Real steps: <b>${L.samples}</b> (${L.violations ?? 0} violations), ${L.excluded_saturated} client-saturated steps excluded.
+          ${L.region && L.region.target_rps ? `Tested region: rps ${L.region.target_rps[0]}–${L.region.target_rps[1]}, checkout replicas ${L.region.checkout_replicas[0]}–${L.region.checkout_replicas[1]}, pool ${L.region.db_pool_size[0]}–${L.region.db_pool_size[1]}, cache ${L.region.cache_enabled[0] === L.region.cache_enabled[1] ? (L.region.cache_enabled[0] ? "on only" : "off only") : "off and on"}.` : ""}
+          Verdict: consistent if precision and recall ≥ ${L.thresholds ? Math.round(L.thresholds.consistent * 100) : 80}%; contradicted if both &lt; 50%; needs ≥ ${L.thresholds ? L.thresholds.min_steps : 10} steps.</div>
+        ${L.rules.length ? `<div class="scroll-x"><table class="t"><tr><th>ID</th><th>rule (⇒ p95 &gt; SLO)</th><th>model precision / recall</th><th>testbed precision / recall</th><th>fires on</th><th>verdict</th></tr>
+        ${L.rules.map((r) => `<tr><td><b>${r.id}</b><div class="tiny">${esc(r.method)}</div></td><td><code>${esc(r.rule)}</code></td>
+          <td class="tiny">${pct(r.model.precision)} / ${pct(r.model.recall)}</td>
+          <td><b>${pct(r.testbed.precision)}</b> / <b>${pct(r.testbed.recall)}</b><div class="tiny">TP ${r.testbed.tp} · FP ${r.testbed.fp} · FN ${r.testbed.fn} · TN ${r.testbed.tn}</div></td>
+          <td class="tiny">${r.testbed.fires} of ${r.testbed.n} steps</td><td>${verdictPill(r.verdict)}</td></tr>`).join("")}</table></div>` : `<div class="empty">No learned rules found.</div>`}
+      </div>`;
+  }
+
+
+  // ------------------------------------------------------------------ inject (Flutterzon website playground)
+  const INJ_GROUPS = [
+    ["Request faults", "Slow down or break requests, per route or feature.", ["latency_ms", "latency_jitter_ms", "error_rate_pct", "error_type", "cpu_burn_ms", "payload_pad_kb"]],
+    ["Dependencies", "Database and (simulated) payment gateway.", ["dependency_outage", "db_extra_latency_ms", "db_heavy_query_factor", "payment_latency_ms", "payment_decline_pct"]],
+    ["Capacity & resilience", "Pools, cache, limits, timeouts, retries.", ["db_max_pool_size", "db_wait_queue_timeout_ms", "cache_enabled", "cache_ttl_s", "rate_limit_rps",
+      "admission_concurrency", "admission_queue_size", "request_timeout_ms", "retry_count", "circuit_breaker_enabled"]],
+    ["Infrastructure", "Backend processes and containers.", ["replicas", "backend_cpu_limit", "backend_memory_limit_mb"]],
+  ];
+  const INJ_LABEL = {
+    latency_ms: "Added latency", latency_jitter_ms: "Latency jitter", error_rate_pct: "Error rate", error_type: "Error type",
+    cpu_burn_ms: "CPU burn per request", payload_pad_kb: "Bigger responses", dependency_outage: "Dependency outage",
+    db_extra_latency_ms: "Slow database", db_heavy_query_factor: "Heavy queries", payment_latency_ms: "Payment latency (simulated)",
+    payment_decline_pct: "Payment declines (simulated)", db_max_pool_size: "DB pool size", db_wait_queue_timeout_ms: "DB pool wait timeout",
+    cache_enabled: "Response cache", cache_ttl_s: "Cache TTL", rate_limit_rps: "Rate limit per client", admission_concurrency: "Max concurrent requests",
+    admission_queue_size: "Admission queue", request_timeout_ms: "Request timeout", retry_count: "Proxy retries",
+    circuit_breaker_enabled: "Circuit breaker", replicas: "Backend replicas", backend_cpu_limit: "CPU limit", backend_memory_limit_mb: "Memory limit",
+  };
+  const INJ_FEATURES = ["auth", "search", "products", "cart", "checkout", "orders", "admin"];
+  const INJ_APPLY = { instant: "instant", reconnect: "reconnects DB", restart: "restarts backends", compose: "Docker only" };
+  const INJ_DUR = [[30, "30 s"], [60, "1 min"], [120, "2 min"], [300, "5 min"], [600, "10 min"], [1800, "30 min"]];
+  const INJ_PRESETS = [
+    ["Slow checkout +300 ms", [["latency_ms", 300, "checkout", 120]]],
+    ["Very slow checkout +1.5 s", [["latency_ms", 1500, "checkout", 120]]],
+    ["Slow search +800 ms", [["latency_ms", 800, "search", 120]]],
+    ["Whole site +400 ms", [["latency_ms", 400, "all", 120]]],
+    ["Jittery site 200 ± 300 ms", [["latency_ms", 200, "all", 120], ["latency_jitter_ms", 300, "all", 120]]],
+    ["Slow database +150 ms/query", [["db_extra_latency_ms", 150, "db", 120]]],
+    ["Search errors 20 %", [["error_type", "503", "search", 120], ["error_rate_pct", 20, "search", 120]]],
+    ["Checkout errors 10 %", [["error_type", "500", "checkout", 120], ["error_rate_pct", 10, "checkout", 120]]],
+    ["CPU-bound handlers 80 ms", [["cpu_burn_ms", 80, "all", 120]]],
+    ["Payment gateway down", [["dependency_outage", true, "payment", 120]]],
+    ["Payment declines 30 %", [["payment_decline_pct", 30, "payment", 120]]],
+    ["Big product pages +512 KB", [["payload_pad_kb", 512, "products", 120]]],
+    ["Tiny DB pool (2)", [["db_max_pool_size", 2, "db", 300]]],
+    ["Rate limit 5 req/s", [["rate_limit_rps", 5, "all", 300]]],
+    ["Cache on", [["cache_enabled", true, "all", 0]]],
+  ];
+  const ij = { params: {}, safe: true, sig: "", events: [], fz: null, load: null, profiles: null };
+
+  const injFmt = (p, v) => p.type === "bool" ? (v ? "on" : "off") : p.type === "enum" ? (v === "timeout" ? "timeout" : `HTTP ${v}`)
+    : `${+(+v).toFixed(p.type === "float" ? 1 : 0)}${p.unit ? " " + p.unit : ""}`;
+  const injLeft = (iso) => { if (!iso) return "until reset"; const s = Math.max(0, (Date.parse(iso) - Date.now()) / 1000); return s >= 60 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")} left` : `${Math.ceil(s)} s left`; };
+
+  async function injectPage() {
+    view.innerHTML = `
+      <div class="lab-grid inj-grid">
+        <div class="stack">
+          <div class="panel controls">
+            <h3>The website <span class="label-chip live">live</span></h3>
+            <div class="tiny" style="margin-bottom:10px">Changes here hit the real Flutterzon website within a second. Faults switch themselves off when their timer runs out. Every change is logged below.</div>
+            <a class="btn" style="width:100%" href="http://127.0.0.1:5173/" target="_blank" rel="noopener">Open Flutterzon website ↗</a>
+            <div style="display:flex;gap:8px;margin-top:10px;align-items:center;justify-content:space-between">
+              <label class="check" title="Blocks values above each knob's safe ceiling"><input type="checkbox" id="ij-safe" checked/> Safe mode</label>
+              <button class="btn danger" id="ij-reset">Reset everything</button>
+            </div>
+            <div id="ij-msg"></div>
+          </div>
+          <div class="panel controls"><h3>Quick scenarios</h3>
+            <div class="tiny" style="margin-bottom:8px">One click, 2 minutes, then it undoes itself.</div>
+            <div class="inj-presets">${INJ_PRESETS.map(([l], i) => `<button class="inj-chip" data-preset="${i}">${esc(l)}</button>`).join("")}</div></div>
+          <div class="panel controls" id="ij-load"><h3>Load on the website</h3><div class="muted small">Loading…</div></div>
+          <div id="ij-knobs"><div class="panel muted small">Loading constraints…</div></div>
+        </div>
+        <div class="stack">
+          <div class="panel" id="ij-active"></div>
+          <div class="panel"><h3>Website response, live <span class="tiny">· real requests every 2 s · vertical lines = your changes</span></h3><div id="ij-legend"></div><div id="ij-chart"></div></div>
+          <div class="panel" id="fz-card"><div class="muted small">Loading Flutterzon…</div></div>
+          <div class="panel"><h3>Event log</h3><ol class="inj-events" id="ij-events"></ol></div>
+        </div>
+      </div>`;
+    $("#ij-safe").addEventListener("change", injSafe);
+    $("#ij-reset").addEventListener("click", injReset);
+    view.querySelector(".inj-presets").addEventListener("click", injPreset);
+    await Promise.all([injLoadParams(), injLoadEvents(), injLoadLoad(), injLoadFz()]);
+    renderFz();
+    every(injLoadParams, 2000); every(injLoadEvents, 2500); every(injLoadLoad, 2000); every(injLoadFz, 2000); every(renderFz, 2000);
+    every(injTick, 1000);
+  }
+
+  function injMsg(text, bad) {
+    const el = $("#ij-msg"); if (!el) return;
+    el.innerHTML = `<div class="notice ${bad ? "bad" : "good"}">${esc(text)}</div>`;
+    clearTimeout(injMsg.t); injMsg.t = setTimeout(() => { if ($("#ij-msg")) $("#ij-msg").innerHTML = ""; }, bad ? 7000 : 3000);
+  }
+
+  async function injSet(param, value, target, duration_s, reason) {
+    try {
+      const p = ij.params[param];
+      const d = p && p.kind === "fault" && !duration_s ? 120 : duration_s;
+      await api("/api/inject/set", { method: "POST", body: JSON.stringify({ param, value, target, duration_s: d, reason: reason || "Inject page" }) });
+      injMsg(`${INJ_LABEL[param] || param} → ${p ? injFmt(p, value) : value} on ${target}`);
+      await Promise.all([injLoadParams(true), injLoadEvents()]);
+      return true;
+    } catch (e) { injMsg(e.message, true); return false; }
+  }
+
+  async function injPreset(e) {
+    const b = e.target.closest("[data-preset]"); if (!b) return;
+    const [label, steps] = INJ_PRESETS[+b.dataset.preset];
+    b.disabled = true;
+    for (const [param, value, target, dur] of steps) if (!(await injSet(param, value, target, dur, `scenario: ${label}`))) break;
+    b.disabled = false;
+  }
+
+  async function injReset() {
+    try { await api("/api/inject/reset", { method: "POST", body: "{}" }); injMsg("Everything is back to normal."); await Promise.all([injLoadParams(true), injLoadEvents()]); }
+    catch (e) { injMsg(e.message, true); }
+  }
+
+  async function injSafe(e) {
+    const on = e.target.checked;
+    if (!on && !confirm("Turn safe mode off? Values up to each knob's hard maximum become allowed.")) { e.target.checked = true; return; }
+    try { await api("/api/inject/safe-mode", { method: "POST", body: JSON.stringify({ enabled: on }) }); await injLoadParams(true); injLoadEvents(); }
+    catch (err) { e.target.checked = !on; injMsg(err.message, true); }
+  }
+
+  async function injLoadParams(force) {
+    let j;
+    try { j = await api("/api/inject/params"); } catch (e) {
+      if ($("#ij-knobs")) $("#ij-knobs").innerHTML = `<div class="panel"><div class="notice bad">Constraints unavailable: ${esc(e.message)}</div></div>`;
+      return;
+    }
+    if (!$("#ij-knobs")) return;
+    ij.safe = j.safe_mode; ij.params = Object.fromEntries(j.params.map((p) => [p.name, p]));
+    $("#ij-safe").checked = ij.safe;
+    const sig = JSON.stringify([ij.safe, j.params.map((p) => p.overrides.map((o) => [o.target, o.value, o.expires_at]))]);
+    if (force || sig !== ij.sig) { ij.sig = sig; injRenderKnobs(); }
+    injRenderActive();
+  }
+
+  function injTargets(p) {
+    if (p.scope === "route") {
+      const routes = p.targets.filter((t) => t.startsWith("/"));
+      return `<option value="all">whole site</option><optgroup label="Feature">${INJ_FEATURES.map((f) => `<option value="${f}"${f === "checkout" ? " selected" : ""}>${f}</option>`).join("")}</optgroup>`
+        + `<optgroup label="Single route">${routes.map((r) => `<option>${esc(r)}</option>`).join("")}</optgroup>`;
+    }
+    return p.targets.map((t) => `<option>${esc(t)}</option>`).join("");
+  }
+
+  function injKnob(p) {
+    const isNum = p.type === "int" || p.type === "float";
+    const hi = isNum ? (ij.safe && p.safe_max != null ? p.safe_max : p.max) : 0;
+    const step = p.type === "float" ? (p.max <= 5 ? 0.1 : 1) : (p.max > 2000 ? 50 : p.max > 200 ? 10 : 1);
+    let ctl;
+    if (isNum) ctl = `<input type="range" class="ij-val" min="${p.min}" max="${hi}" step="${step}" value="${p.baseline}"/><input type="number" class="ij-num" min="${p.min}" max="${hi}" step="${step}" value="${p.baseline}"/><span class="tiny">${esc(p.unit)}</span>`;
+    else if (p.type === "bool") ctl = `<label class="check"><input type="checkbox" class="ij-val"/> <span class="ij-bool">off</span></label>`;
+    else ctl = `<div class="inj-seg">${p.choices.map((c) => `<button type="button" data-v="${c}" class="${c === String(p.baseline) ? "on" : ""}">${c}</button>`).join("")}</div><input type="hidden" class="ij-val" value="${p.baseline}"/>`;
+    const tgt = p.scope === "route" || p.targets.length > 1 ? `<select class="ij-tgt" aria-label="where">${injTargets(p)}</select>` : `<input type="hidden" class="ij-tgt" value="${esc(p.targets[0])}"/>`;
+    const dur = (p.kind === "fault" ? [] : [[0, "until reset"]]).concat(INJ_DUR).map(([v, l]) => `<option value="${v}"${v === (p.kind === "fault" ? 120 : 0) ? " selected" : ""}>${l}</option>`).join("");
+    let warn = "";
+    if (p.name === "dependency_outage") warn = `<div class="tiny">db: every database call fails, so pages show errors until you switch it off (the backends stay up). payment: checkout is refused.</div>`;
+    if (p.name === "backend_cpu_limit") warn = `<div class="tiny">No Docker here, so the backends are throttled directly: they run for that share of every 100 ms and pause for the rest. Takes effect below 1 core. 4 = no limit.</div>`;
+    if (p.name === "backend_memory_limit_mb") warn = `<div class="tiny">Caps each backend's JavaScript heap (restarts them, a few seconds of errors; data kept). Too small and Node runs out of memory. 4096 = no cap.</div>`;
+    if (p.apply === "compose") warn = `<div class="tiny bad-t">Needs Docker Compose, which is not installed here, so it will be refused.</div>`;
+    if (p.name === "replicas") warn = `<div class="tiny">Restarts the backends: a few seconds of errors. Data is kept.</div>`;
+    const ov = p.overrides.length ? `<div class="inj-ovs">${p.overrides.map((o) => `<span class="inj-ov">${esc(o.target)}: <b>${esc(injFmt(p, o.value))}</b> · <span class="ij-left" data-exp="${esc(o.expires_at || "")}">${injLeft(o.expires_at)}</span><button type="button" data-clear="${esc(o.target)}" title="undo now">×</button></span>`).join("")}</div>` : "";
+    return `<div class="inj-knob${p.overrides.length ? " on" : ""}" data-p="${p.name}">
+      <div class="inj-head"><b>${esc(INJ_LABEL[p.name] || p.name)}</b><span class="inj-badge ${p.apply}">${INJ_APPLY[p.apply]}</span></div>
+      <div class="tiny">${esc(p.description)}</div>${warn}
+      <div class="inj-row">${ctl}</div>
+      ${isNum ? `<div class="inj-scale"><span>${p.min}</span><span>${ij.safe && p.safe_max != null && p.safe_max < p.max ? `safe max ${p.safe_max} · hard ${p.max}` : `max ${p.max}`}</span></div>` : ""}
+      <div class="inj-row">${tgt}<select class="ij-dur" aria-label="switch off after">${dur}</select><button class="btn ij-apply" type="button">Apply</button></div>${ov}</div>`;
+  }
+
+  function injRenderKnobs() {
+    const host = $("#ij-knobs"); if (!host) return;
+    const keep = {};
+    host.querySelectorAll(".inj-knob").forEach((k) => { keep[k.dataset.p] = { t: k.querySelector(".ij-tgt").value, d: k.querySelector(".ij-dur").value, v: k.querySelector(".ij-val").value, c: k.querySelector(".ij-val").checked, dirty: k.dataset.dirty }; });
+    host.innerHTML = INJ_GROUPS.map(([g, sub, names]) => `<div class="panel controls"><h3>${g}</h3><div class="tiny" style="margin-bottom:8px">${sub}</div>${names.filter((n) => ij.params[n]).map((n) => injKnob(ij.params[n])).join("")}</div>`).join("");
+    host.querySelectorAll(".inj-knob").forEach((el) => injWire(el, keep[el.dataset.p]));
+  }
+
+  function injWire(el, prev) {
+    const p = ij.params[el.dataset.p];
+    const val = el.querySelector(".ij-val"), num = el.querySelector(".ij-num"), tgt = el.querySelector(".ij-tgt"), dur = el.querySelector(".ij-dur");
+    const show = (v) => {
+      if (p.type === "bool") { val.checked = !!v; el.querySelector(".ij-bool").textContent = v ? "on" : "off"; }
+      else if (p.type === "enum") { val.value = v; el.querySelectorAll(".inj-seg button").forEach((b) => b.classList.toggle("on", b.dataset.v === String(v))); }
+      else { val.value = v; num.value = v; }
+    };
+    const sync = () => { const o = p.overrides.find((x) => x.target === tgt.value); show(o ? o.value : p.baseline); };
+    if (prev) { tgt.value = prev.t; dur.value = prev.d; }
+    sync();
+    if (prev && prev.dirty) { el.dataset.dirty = "1"; show(p.type === "bool" ? prev.c : prev.v); }
+    const dirty = () => { el.dataset.dirty = "1"; };
+    tgt.addEventListener("change", () => { delete el.dataset.dirty; sync(); });
+    if (num) { val.addEventListener("input", () => { num.value = val.value; dirty(); }); num.addEventListener("input", () => { val.value = num.value; dirty(); }); }
+    if (p.type === "bool") val.addEventListener("change", () => { el.querySelector(".ij-bool").textContent = val.checked ? "on" : "off"; dirty(); });
+    el.querySelectorAll(".inj-seg button").forEach((b) => b.addEventListener("click", () => { val.value = b.dataset.v; el.querySelectorAll(".inj-seg button").forEach((x) => x.classList.toggle("on", x === b)); dirty(); }));
+    el.querySelector(".ij-apply").addEventListener("click", async (e) => {
+      e.target.disabled = true;
+      const v = p.type === "bool" ? val.checked : p.type === "enum" ? val.value : Number(num.value);
+      if (await injSet(p.name, v, tgt.value, Number(dur.value))) delete el.dataset.dirty;
+      e.target.disabled = false;
+    });
+    el.querySelectorAll("[data-clear]").forEach((b) => b.addEventListener("click", () => injSet(p.name, p.baseline, b.dataset.clear, 0, "undone on Inject page")));
+  }
+
+  function injRenderActive() {
+    const el = $("#ij-active"); if (!el) return;
+    const act = Object.values(ij.params).flatMap((p) => p.overrides.map((o) => ({ p, o })));
+    el.innerHTML = `<h3>Active injections ${act.length ? `<span class="label-chip live">${act.length}</span>` : ""}</h3>` + (act.length
+      ? `<div class="inj-ovs">${act.map(({ p, o }) => `<span class="inj-ov big">${esc(INJ_LABEL[p.name] || p.name)} <b>${esc(injFmt(p, o.value))}</b> on ${esc(o.target)} · <span class="ij-left" data-exp="${esc(o.expires_at || "")}">${injLeft(o.expires_at)}</span></span>`).join("")}</div>`
+      : `<div class="muted small">Nothing injected: the website runs normally. Pick a quick scenario or a knob on the left.</div>`);
+  }
+
+  function injTick() { document.querySelectorAll(".ij-left").forEach((s) => { s.textContent = injLeft(s.dataset.exp || null); }); }
+
+  async function injLoadEvents() {
+    try { ij.events = (await api("/api/inject/events?limit=150")).events.filter((e) => e.kind !== "auth_failure" && e.kind !== "load_auth_failure"); } catch { return; }
+    const el = $("#ij-events"); if (!el) return;
+    const lbl = (e) => {
+      const p = ij.params[e.param];
+      const f = (x) => (p ? injFmt(p, x) : typeof x === "object" && x ? "…" : String(x));
+      if (e.kind === "reset") return "Reset everything";
+      if (e.kind === "safe_mode") return `Safe mode ${e.new ? "on" : "off"}`;
+      if (e.kind.startsWith("load_")) return `Load ${e.kind.slice(5)}${e.new && e.new.profile ? `: ${e.new.profile} at ${e.new.rps} req/s` : e.new && e.new.rps ? `: ${e.new.rps} req/s` : ""}`;
+      return `${INJ_LABEL[e.param] || e.param} ${e.target || ""} ${e.kind === "revert" ? "back to" : "→"} ${f(e.new)}`;
+    };
+    el.innerHTML = ij.events.slice().reverse().slice(0, 60).map((e) => `<li><span class="t">${new Date(e.timestamp).toLocaleTimeString()}</span>
+      <span class="k ${e.outcome !== "applied" ? "rej" : e.kind.startsWith("load") ? "load" : e.kind}">${e.outcome !== "applied" ? "refused" : esc(e.kind.replace("load_", "load "))}</span>
+      <span>${esc(lbl(e))}${e.outcome !== "applied" && e.details && e.details.error ? ` <span class="tiny">(${esc(e.details.error)})</span>` : ""} <span class="tiny">· ${esc(e.actor)}${e.reason ? " · " + esc(e.reason) : ""}</span></span></li>`).join("") || `<li class="muted small">No changes yet.</li>`;
+  }
+
+  async function injLoadFz() {
+    try { ij.fz = await api("/api/flutterzon"); } catch { ij.fz = null; }
+    injChart();
+  }
+
+  function injChart() {
+    const el = $("#ij-chart"); if (!el || !ij.fz) return;
+    const now = Date.now() / 1000, slo = state.health ? state.health.slo.p95_ms : 500;
+    const colors = ["--s1", "--s3", "--bad"].map((c) => C.css(c) || "#888");
+    const series = ij.fz.routes.map((r, i) => ({ name: r.label, color: [C.css("--s1"), C.css("--good"), C.css("--warn")][i] || colors[i],
+      points: (r.series || []).map((x) => [Math.round((x.t - now) * 10) / 10, x.ms]) }));
+    const t0 = Math.min(-60, ...series.flatMap((s) => s.points.map((p) => p[0])));
+    const vLines = ij.events.filter((e) => e.outcome === "applied" && ["set", "revert", "reset", "load_start", "load_stop", "load_change", "load_autostop"].includes(e.kind))
+      .map((e) => ({ x: Math.round((Date.parse(e.timestamp) / 1000 - now) * 10) / 10, e })).filter((v) => v.x >= t0 && v.x <= 0)
+      .map(({ x, e }) => ({ x, label: e.kind === "reset" ? "reset" : e.kind.startsWith("load") ? e.kind.replace("load_", "load ") : `${(INJ_LABEL[e.param] || e.param).split(" ")[0].toLowerCase()} ${e.kind === "revert" ? "off" : "on"}` }))
+      .reduce((acc, v) => {   // changes within 1.5 s share one marker (reset + its reverts, multi-step scenarios)
+        const last = acc[acc.length - 1];
+        if (last && Math.abs(v.x - last.x) < 1.5) { if (!last.label.split(" + ").includes(v.label)) last.label += " + " + v.label; }
+        else acc.push({ ...v });
+        return acc;
+      }, [])
+      .map((v) => ({ ...v, label: v.label.length > 28 ? v.label.slice(0, 26) + "…" : v.label })).slice(-8);
+    C.lineChart(el, { series, xLabel: "seconds ago", yLabel: "ms", hLines: [{ y: slo, label: `SLO ${slo} ms` }], vLines, xMax: 0, yMin: 0, height: 260, empty: "Waiting for the first probes (is Flutterzon running?)" });
+    const lg = $("#ij-legend"); if (lg && !lg.dataset.done) { C.legend(lg, series.map((s) => ({ name: s.name, color: s.color }))); lg.dataset.done = "1"; }
+  }
+
+  async function injLoadLoad() {
+    let j;
+    try { j = await api("/api/inject-load"); } catch (e) {
+      if ($("#ij-load")) $("#ij-load").innerHTML = `<h3>Load on the website</h3><div class="notice bad">${esc(e.message)}</div>`;
+      return;
+    }
+    ij.load = j.snapshot; if (j.profiles) ij.profiles = j.profiles;
+    const el = $("#ij-load"); if (!el) return;
+    const s = ij.load, P = ij.profiles || { profiles: {}, max_rps: 300 };
+    const running = s.state === "running";
+    if (!el.dataset.built) {
+      el.dataset.built = "1";
+      el.innerHTML = `<h3>Load on the website</h3>
+        <div class="tiny" style="margin-bottom:8px">Virtual shoppers using test accounts. Real users, products and orders are only read. Ceiling: ${P.max_rps} req/s.</div>
+        <div class="field"><label>Pattern</label><select id="ijl-profile">${Object.entries(P.profiles).map(([k, v]) => `<option value="${k}" title="${esc(v.about)}"${k === "mixed" ? " selected" : ""}>${esc(v.label)}</option>`).join("")}</select></div>
+        ${slider("ijl-rps", "Requests per second", 1, Math.min(200, P.max_rps), 1, 20)}
+        ${slider("ijl-share", "Share of shoppers who check out", 0, 1, 0.05, 0.3)}
+        <div class="field"><label>Run for</label><select id="ijl-dur"><option value="60">1 min</option><option value="120" selected>2 min</option><option value="300">5 min</option><option value="600">10 min</option></select></div>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" id="ijl-start" style="flex:1">Start load</button><button class="btn secondary" id="ijl-burst">Burst 50</button><button class="btn danger" id="ijl-stop">Stop</button></div>
+        <div id="ijl-status" class="inj-loadstatus"></div>`;
+      bindSliders(el);
+      const body = () => ({ profile: $("#ijl-profile").value, rps: +$("#ijl-rps").value, checkout_share: +$("#ijl-share").value, duration_s: +$("#ijl-dur").value, users: 40 });
+      $("#ijl-start").addEventListener("click", async () => {
+        try {
+          if (ij.load && ij.load.state === "running") { const b = body(); await api("/api/inject/load/set", { method: "POST", body: JSON.stringify({ rps: b.rps, checkout_share: b.checkout_share }) }); injMsg("Load updated while running"); }
+          else { await api("/api/inject/load/start", { method: "POST", body: JSON.stringify(body()) }); injMsg("Load started"); }
+        } catch (e) { injMsg(e.message, true); }
+        injLoadLoad(); injLoadEvents();
+      });
+      $("#ijl-burst").addEventListener("click", async () => { try { await api("/api/inject/load/burst", { method: "POST", body: JSON.stringify({ size: 50 }) }); } catch (e) { injMsg(e.message, true); } injLoadEvents(); });
+      $("#ijl-stop").addEventListener("click", async () => { try { await api("/api/inject/load/stop", { method: "POST", body: "{}" }); } catch (e) { injMsg(e.message, true); } injLoadLoad(); injLoadEvents(); });
+    }
+    $("#ijl-start").textContent = running ? "Apply changes (live)" : "Start load";
+    $("#ijl-burst").disabled = !running; $("#ijl-stop").disabled = !running;
+    const g = s.generator || {}, n1 = (v) => v == null ? "–" : (+v).toFixed(1);
+    $("#ijl-status").innerHTML = running
+      ? `<b>${esc(s.profile)}</b> · ${esc(s.phase || "")} · ${Math.round(s.remaining_s || 0)} s left<br>requested <b>${n1(s.requested_rps)}</b> · achieved <b>${n1(s.achieved_rps)}</b> req/s · p95 ${s.p95_ms == null ? "–" : Math.round(s.p95_ms) + " ms"} · errors ${s.error_pct ?? "–"}%${g.saturated ? `<br><b class="bad-t">Load generator saturated: ${esc((g.reasons || []).join("; "))}</b>` : ""}`
+      : `<span class="muted">Idle.</span>${s.last_stop ? ` <span class="tiny">Last run: ${esc(s.last_stop.reason)}</span>` : ""}`;
   }
 
   // ------------------------------------------------------------------ router
-  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)] };
+  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage] };
   async function route() {
     const parts = (location.hash || "#/").slice(1).split("?")[0].split("/").filter(Boolean);
     const [page, render] = ROUTES[parts[0] || ""] || [null, null];

@@ -4,7 +4,7 @@ PYTHON := $(shell if [ -f $(VENV)/bin/python ]; then echo $(VENV)/bin/python; el
 RUFF := $(shell if [ -f $(VENV)/bin/ruff ]; then echo $(VENV)/bin/ruff; else echo ruff; fi)
 PYTEST := $(shell if [ -f $(VENV)/bin/pytest ]; then echo $(VENV)/bin/pytest; else echo pytest; fi)
 
-.PHONY: all up down test lint e2e setup clean store
+.PHONY: all up down test lint e2e setup clean store reset-data scale status livelab-control livelab-load livelab-load-cleanup livelab-prometheus livelab-monitor livelab-up livelab-down livelab-restart livelab-status
 
 all: lint test
 
@@ -17,22 +17,51 @@ setup:
 	@$(PYTHON) -m pip install -e ".[dev]" || $(PYTHON) -m pip install ruff pytest httpx
 
 up:
-	@if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then \
-		echo "Starting SCOPE-X stack via docker-compose..."; \
-		docker compose up -d; \
-	else \
-		echo "Docker daemon not running; launching local service processes..."; \
-		$(PYTHON) scripts/local_dev_server.py start; \
-	fi
+	@$(PYTHON) scripts/flutterzon_runner.py up --replicas $${REPLICAS:-1}
 
 down:
-	@if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then \
-		echo "Stopping SCOPE-X stack via docker-compose..."; \
-		docker compose down; \
-	else \
-		echo "Stopping local service processes..."; \
-		$(PYTHON) scripts/local_dev_server.py stop; \
-	fi
+	@$(PYTHON) scripts/flutterzon_runner.py down
+
+reset-data:
+	@$(PYTHON) scripts/flutterzon_runner.py reset-data
+
+scale:
+	@$(PYTHON) scripts/flutterzon_runner.py scale --replicas $${REPLICAS:-3}
+
+status:
+	@$(PYTHON) scripts/flutterzon_runner.py status
+
+# Whole Live Lab stack in one command (control, Flutterzon, load, Prometheus, monitor, Lab, website).
+livelab-up:
+	@$(PYTHON) scripts/livelab_stack.py up --replicas $${REPLICAS:-3} --open
+livelab-down:
+	@$(PYTHON) scripts/livelab_stack.py down
+livelab-restart:
+	@$(PYTHON) scripts/livelab_stack.py restart --replicas $${REPLICAS:-3} --open
+livelab-status:
+	@$(PYTHON) scripts/livelab_stack.py status
+
+# Live Lab control API (Task F4) on :8090. Creates .livelab/admin_token on first run.
+livelab-control:
+	@$(PYTHON) -m livelab.control --port $${CONTROL_PORT:-8090}
+
+# Flutterzon load generator (Task F5) on :8092. Ceiling: LIVELAB_LOAD_MAX_RPS (default 300).
+livelab-load:
+	@$(PYTHON) -m livelab.load --port $${LOAD_PORT:-8092}
+
+# Local Prometheus (Task F6, no Docker; `brew install prometheus`) on :9091, scraping every 5 s.
+livelab-prometheus:
+	@$(PYTHON) -m livelab.monitor.targets >/dev/null
+	@prometheus --config.file=livelab/monitor/prometheus.local.yml --web.listen-address=127.0.0.1:9091 \
+		--storage.tsdb.path=data/livelab/prometheus --storage.tsdb.retention.time=2d --web.enable-lifecycle
+
+# Live Lab monitor (Task F6) on :8093: /api/snapshot, /api/history, /stream (SSE).
+livelab-monitor:
+	@$(PYTHON) -m livelab.monitor --port $${MONITOR_PORT:-8093}
+
+# Remove every load-test user, product and order from the Flutterzon database.
+livelab-load-cleanup:
+	@node livelab/load/testdata.js cleanup
 
 lint:
 	@echo "Running linting checks..."

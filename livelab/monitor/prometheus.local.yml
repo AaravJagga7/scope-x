@@ -1,0 +1,30 @@
+# Local Prometheus for the Live Lab (Task F6), no Docker:  make livelab-prometheus  (:9091)
+# Flutterzon backends come from a file_sd target file kept in sync with .flutterzon_pids.json
+# (scripts/flutterzon_runner.py and the monitor both write it), so scaling needs no restart.
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+  evaluation_interval: 5s
+
+rule_files:
+  - ../../infra/prometheus/flutterzon/rules.yml
+
+scrape_configs:
+  - job_name: flutterzon-backend-local
+    metrics_path: /metrics
+    file_sd_configs:
+      - files: ["../../.livelab/prom_targets/flutterzon.json"]
+        refresh_interval: 5s
+    relabel_configs:
+      - target_label: deployment
+        replacement: local-testbed
+
+  # The Constraint Lab's own Python services (storefront testbed), for side-by-side comparison.
+  - job_name: scopex-lab-services
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["127.0.0.1:8001", "127.0.0.1:8002", "127.0.0.1:8003", "127.0.0.1:8004", "127.0.0.1:8005", "127.0.0.1:8006"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9091"]

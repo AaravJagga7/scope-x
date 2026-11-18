@@ -110,6 +110,9 @@ class Testbed:
         self.last_error = ""
         self.timeline: list[dict[str, Any]] = []
         self.applied_at: float | None = None
+        # Called with the config after every apply that relaunched the services
+        # (used to mirror Lab constraints onto Flutterzon, see storefront/flutterzon_link.py).
+        self.listeners: list[Any] = []
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -250,6 +253,11 @@ class Testbed:
                 self.last_error = f"Not ready after {timeout:.0f}s: {', '.join(not_ready)}"
             else:
                 self.state = "running"
+            for listener in self.listeners:
+                try:
+                    listener(cfg)
+                except Exception:  # a listener must never break the testbed
+                    pass
             return self.status()
 
     def _wait_ready(self, entries: list[dict[str, Any]], timeout: float) -> None:

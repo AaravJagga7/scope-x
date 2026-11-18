@@ -1,0 +1,115 @@
+version: "3.8"
+
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: flutterzon-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - flutterzon_mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+        reservations:
+          cpus: "0.2"
+          memory: 256M
+
+  backend:
+    build:
+      context: ./amazon-clone/flutterzon_bloc/server
+      dockerfile: Dockerfile
+    image: flutterzon-backend:latest
+    restart: unless-stopped
+    environment:
+      PORT: 8000
+      MONGODB_URI: mongodb://mongodb:27017/flutterzon
+      DB_POOL_SIZE: 10
+      DB_MIN_POOL_SIZE: 2
+      JWT_SECRET: passwordKey
+      # SCOPE-X observability (/metrics, JSON logs, X-Request-ID). Set to "false" to disable.
+      SCOPEX_ENABLED: ${SCOPEX_ENABLED:-true}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+        reservations:
+          cpus: "0.1"
+          memory: 128M
+
+  proxy:
+    image: nginx:1.25-alpine
+    container_name: flutterzon-proxy
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    volumes:
+      - ./livelab/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: "0.2"
+          memory: 128M
+
+  # ── SCOPE-X observability (Task F3) ────────────────────────────────────────
+  # Host ports 9091/3001 so this stack can run alongside docker-compose.yml (9090/3000).
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: flutterzon-prometheus
+    restart: unless-stopped
+    ports:
+      - "9091:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./infra/prometheus/flutterzon/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/flutterzon/rules.yml:/etc/prometheus/rules.yml:ro
+      - flutterzon_prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    depends_on:
+      - backend
+
+  grafana:
+    image: grafana/grafana:10.4.0
+    container_name: flutterzon-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./infra/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./infra/grafana/flutterzon/dashboards.yml:/etc/grafana/provisioning/dashboards/flutterzon.yml:ro
+      - ./infra/grafana/flutterzon/dashboards:/etc/grafana/provisioning/dashboards/flutterzon:ro
+      - flutterzon_grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+volumes:
+  flutterzon_mongodb_data:
+    name: flutterzon_mongodb_data
+  flutterzon_prometheus_data:
+    name: flutterzon_prometheus_data
+  flutterzon_grafana_data:
+    name: flutterzon_grafana_data
+

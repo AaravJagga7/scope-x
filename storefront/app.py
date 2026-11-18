@@ -7,22 +7,26 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import json
 import os
 import time
 import uuid
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from storefront import real_repository, scaling
 from storefront.catalog import CATEGORIES, PRODUCTS_BY_ID, search
 from storefront.drop import run_drop
+from storefront.flutterzon_link import FlutterzonLink
 from storefront.lab import (
     SLO,
     TESTBED_LABEL,
@@ -40,6 +44,11 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 CART_COOKIE = "bz_cart"
 
 testbed = Testbed()
+# Mirror every applied Lab config onto the Flutterzon testbed (FLUTTERZON_MIRROR=0 to disable).
+flutterzon = FlutterzonLink(enabled=os.getenv("FLUTTERZON_MIRROR", "1") == "1")
+testbed.listeners.append(flutterzon.on_testbed_applied)
+flutterzon.shield_config = lambda: asdict(shield.config)
+flutterzon.lab_test_running = lambda tid: bool(runner.tests.get(tid)) and runner.tests[tid].status == "running"
 runner = LoadRunner()
 telemetry = StoreTelemetry()
 # The store runs with all three shield layers on unless SHIELD_ENABLED=0.
@@ -59,7 +68,9 @@ async def lifespan(app: FastAPI):
     _client = httpx.AsyncClient(timeout=10.0)
     if os.getenv("STOREFRONT_AUTOSTART", "1") == "1":
         asyncio.get_running_loop().run_in_executor(None, testbed.apply, TestbedConfig())
+        flutterzon.start()  # probe Flutterzon + keep mirrored constraints in sync
     yield
+    await flutterzon.stop()
     await _client.aclose()
     if runner.current is not None:
         runner.current.cancel = True
@@ -71,7 +82,8 @@ app = FastAPI(title="Bazaaro", lifespan=lifespan)
 # Optional write protection for public deployments: when LAB_TOKEN is set, anything that
 # changes the testbed or starts/stops tests needs the header ``x-lab-token``.
 LAB_TOKEN = os.getenv("LAB_TOKEN", "")
-_PROTECTED_PREFIXES = ("/api/testbed/apply", "/api/lab/slo", "/api/lab/tests", "/api/lab/shield/")
+_PROTECTED_PREFIXES = ("/api/testbed/apply", "/api/lab/slo", "/api/lab/tests", "/api/lab/shield/",
+                       "/api/flutterzon/mirror", "/api/inject/")
 
 
 @app.middleware("http")
@@ -84,6 +96,16 @@ async def lab_token_guard(request: Request, call_next):  # type: ignore[no-untyp
     ):
         return JSONResponse({"detail": "Lab token required"}, status_code=401)
     return await call_next(request)
+@app.middleware("http")
+async def revalidate_ui(request: Request, call_next):  # type: ignore[no-untyped-def]
+    """The dashboard changes while people have it open: make browsers revalidate (ETag) every load
+    instead of silently reusing a stale app.js."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -155,8 +177,15 @@ async def _call(route: str, method: str, url: str, **kwargs: Any) -> httpx.Respo
 
 
 @app.get("/", include_in_schema=False)
-def index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+def index() -> Response:
+    """index.html with each local script/stylesheet stamped with its file mtime (?v=…), so a browser
+    holding an old cached copy always fetches the new one after a change."""
+    html = (STATIC_DIR / "index.html").read_text()
+    for name in ("app.js", "charts.js", "shield.js", "styles.css"):
+        f = STATIC_DIR / name
+        if f.exists():
+            html = html.replace(f'/static/{name}"', f'/static/{name}?v={int(f.stat().st_mtime)}"')
+    return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 # ---------------------------------------------------------------------------
@@ -424,6 +453,82 @@ async def testbed_apply(body: dict[str, Any]) -> dict[str, Any]:
     return await run_in_threadpool(testbed.apply, cfg)
 
 
+@app.get("/api/flutterzon")
+async def flutterzon_status() -> dict[str, Any]:
+    return await flutterzon.status(slo.p95_ms, slo.error_pct)
+
+
+class MirrorBody(BaseModel):
+    enabled: bool
+
+
+@app.post("/api/flutterzon/mirror")
+async def flutterzon_mirror(body: MirrorBody) -> dict[str, Any]:
+    return await flutterzon.set_enabled(body.enabled)
+
+
+# ---------------------------------------------------------------------------
+# Inject page: play with Flutterzon's constraints and load from the Lab
+# (relayed to livelab/control and livelab/load with the admin token, server side)
+# ---------------------------------------------------------------------------
+
+
+async def _relay(which: str, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+    status, data = await flutterzon.forward(which, method, path, body)
+    if status >= 400:
+        msg = data.get("error") or data.get("detail") if isinstance(data, dict) else str(data)
+        raise HTTPException(status, msg if isinstance(msg, str) else json.dumps(msg))
+    return data
+
+
+@app.get("/api/inject/params")
+async def inject_params() -> Any:
+    return await _relay("control", "GET", "/control/params")
+
+
+@app.get("/api/inject/events")
+async def inject_events(since_id: int = 0, limit: int = 150) -> Any:
+    return await _relay("control", "GET", f"/control/events?since_id={int(since_id)}&limit={min(500, int(limit))}")
+
+
+@app.post("/api/inject/set")
+async def inject_set(body: dict[str, Any]) -> Any:
+    allowed = {k: body[k] for k in ("param", "value", "target", "duration_s", "reason") if k in body}
+    allowed.setdefault("reason", "Inject page")
+    return await _relay("control", "POST", "/control/set", allowed)
+
+
+@app.post("/api/inject/reset")
+async def inject_reset() -> Any:
+    out = await _relay("control", "POST", "/control/reset", {"reason": "Reset all (Inject page)"})
+    flutterzon._dirty = True  # put the Lab-mirrored constraints back right away
+    return out
+
+
+@app.post("/api/inject/safe-mode")
+async def inject_safe_mode(body: dict[str, Any]) -> Any:
+    return await _relay("control", "POST", "/control/safe-mode",
+                        {"enabled": bool(body.get("enabled", True)), "reason": "Inject page"})
+
+
+@app.get("/api/inject-load")
+async def inject_load_state() -> Any:
+    snap, prof = await asyncio.gather(flutterzon.forward("load", "GET", "/load/snapshot"),
+                                      flutterzon.forward("load", "GET", "/load/profiles"))
+    if snap[0] >= 400:
+        raise HTTPException(snap[0], snap[1].get("error") if isinstance(snap[1], dict) else "load generator error")
+    return {"snapshot": snap[1], "profiles": prof[1] if prof[0] == 200 else None}
+
+
+@app.post("/api/inject/load/{action}")
+async def inject_load(action: str, body: dict[str, Any] | None = None) -> Any:
+    if action not in ("start", "set", "stop", "burst"):
+        raise HTTPException(404, "unknown load action")
+    b = dict(body or {})
+    b.setdefault("reason", f"Inject page: {action}")
+    return await _relay("load", "POST", f"/load/{action}", b)
+
+
 class SLOBody(BaseModel):
     p95_ms: float = Field(gt=0, le=60000)
     error_pct: float = Field(ge=0, le=100)
@@ -440,13 +545,19 @@ def lab_constraints() -> list[dict[str, Any]]:
     return load_constraint_registry()
 
 
+@app.get("/api/lab/repository")
+async def lab_repository() -> dict[str, Any]:
+    """Constraint repository built only from real testbed runs saved on disk."""
+    return await run_in_threadpool(real_repository.build)
+
+
 @app.post("/api/lab/whatif")
 async def lab_whatif(body: dict[str, Any]) -> dict[str, Any]:
     return await run_in_threadpool(what_if, WhatIfConfig.from_dict(body), slo)
 
 
 class TestBody(BaseModel):
-    kind: str = Field(pattern="^(steady|sweep|flash|drop)$")
+    kind: str = Field(pattern="^(steady|sweep|flash|drop|scaling)$")
     params: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -480,6 +591,19 @@ async def start_test(body: TestBody, request: Request) -> dict[str, Any]:
     status = testbed.status()
     if status["state"] != "running":
         raise HTTPException(409, f"Testbed is {status['state']}. Apply a config first.")
+    if body.kind == "scaling":
+        try:
+            params = scaling.validate_params(body.params, _validated_params("sweep", body.params))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        test = LoadTest(id=uuid.uuid4().hex[:8], kind="scaling", params=params)
+        runner.tests[test.id] = test
+        runner.current = test
+        test.status = "running"
+        # Blocking resets use asyncio.to_thread inside; FastAPI's run_in_threadpool
+        # fails outside a request context.
+        scaling.start(scaling.run_scaling(test, runner, testbed, SLO(slo.p95_ms, slo.error_pct)))
+        return test.to_dict()
     if body.kind == "drop":
         test = LoadTest(id=uuid.uuid4().hex[:8], kind="drop", params=dict(body.params))
         runner.tests[test.id] = test
@@ -495,6 +619,7 @@ async def start_test(body: TestBody, request: Request) -> dict[str, Any]:
     )
     runner.tests[test.id] = test
     asyncio.create_task(runner.run(test, status["config"], SLO(slo.p95_ms, slo.error_pct)))
+    asyncio.create_task(flutterzon.mirror_load(test.id, test.kind, test.params))  # same load on Flutterzon
     return test.to_dict()
 
 
@@ -507,11 +632,13 @@ def get_test(test_id: str) -> dict[str, Any]:
 
 
 @app.post("/api/lab/tests/{test_id}/cancel")
-def cancel_test(test_id: str) -> dict[str, str]:
+async def cancel_test(test_id: str) -> dict[str, str]:
     test = runner.tests.get(test_id)
     if not test:
         raise HTTPException(404, "Unknown test")
     test.cancel = True
+    if flutterzon.load.get("lab_test") == test_id:
+        asyncio.create_task(flutterzon.stop_load(f"Constraint Lab test {test_id} cancelled"))
     return {"status": "cancelling"}
 
 
@@ -533,10 +660,12 @@ def lab_shield_config(body: dict[str, Any]) -> dict[str, Any]:
         shield.configure(body)
     except (TypeError, ValueError) as exc:
         raise HTTPException(422, str(exc)) from exc
+    flutterzon.shield_changed()  # same shield in front of the Flutterzon website
     return shield.status()
 
 
 @app.post("/api/lab/shield/reset")
 def lab_shield_reset() -> dict[str, Any]:
     shield.reset_state()
+    flutterzon.shield_changed(reset=True)
     return shield.status()

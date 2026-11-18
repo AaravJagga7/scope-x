@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: flutterzon
+    folder: SCOPE-X Flutterzon
+    type: file
+    options:
+      path: /etc/grafana/provisioning/dashboards/flutterzon

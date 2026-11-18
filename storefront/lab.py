@@ -396,6 +396,34 @@ class LoadTest:
         }
 
 
+RESULTS_DIR = DATA_DIR / "experiments"
+
+
+def save_live_result(test: LoadTest, testbed_config: dict[str, Any]) -> str:
+    """Stores a finished live test (config + params + steps + timestamps + git commit)."""
+    from scopex.storage.repository import get_current_git_commit
+
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d_%H%M%S", time.localtime(test.started_at))
+    path = RESULTS_DIR / f"live_{test.kind}_{stamp}_{test.id}.json"
+    record = {
+        "experiment": f"live_{test.kind}",
+        "label": TESTBED_LABEL,
+        "test_id": test.id,
+        "status": test.status,
+        "started_at": test.started_at,
+        "finished_at": test.finished_at,
+        "git_commit": get_current_git_commit(),
+        "testbed_config": testbed_config,
+        "params": test.params,
+        "steps": test.steps,
+        "result": {k: v for k, v in test.result.items() if k != "saved_to"},
+        "seconds": test.seconds,
+    }
+    path.write_text(json.dumps(record, indent=1, default=str))
+    return str(path.relative_to(BASE_DIR))
+
+
 class LoadRunner:
     """Open-loop load generator against the real checkout and product services."""
 
@@ -589,6 +617,11 @@ class LoadRunner:
             test.error = f"{type(exc).__name__}: {exc}"
         finally:
             test.finished_at = time.time()
+            if test.steps:
+                try:
+                    test.result["saved_to"] = save_live_result(test, testbed_config)
+                except OSError as exc:
+                    test.result["save_error"] = str(exc)
             self.history.appendleft(
                 {
                     "id": test.id,

@@ -76,3 +76,11 @@ dashboard/frontend/dist/
 .agents/
 .claude/
 .storefront/
+.livelab/
+data/livelab/prometheus/
+# Live Lab runtime files (logs, process ids)
+.backend_*.log
+.proxy_*.log
+.livelab_*.log
+.storefront_*.log
+.flutterzon_pids.json

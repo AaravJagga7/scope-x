@@ -1,0 +1,23 @@
+groups:
+  - name: flutterzon-scopex
+    interval: 5s
+    rules:
+      # Checkout success rate = successful / all checkout attempts (4xx + 5xx + aborted count as not successful).
+      # NaN (no data) when there were no attempts in the window — not 0 and not 1.
+      - record: flutterzon:checkout_success_ratio:rate1m
+        expr: |
+          sum by (deployment) (rate(flutterzon_checkout_attempts_total{outcome="success"}[1m]))
+          /
+          sum by (deployment) (rate(flutterzon_checkout_attempts_total[1m]))
+      - record: flutterzon:signin_success_ratio:rate1m
+        expr: |
+          sum by (deployment) (rate(flutterzon_signin_attempts_total{outcome="success"}[1m]))
+          /
+          sum by (deployment) (rate(flutterzon_signin_attempts_total[1m]))
+      - record: flutterzon:http_request_duration_seconds:p95_1m
+        expr: histogram_quantile(0.95, sum by (deployment, route, le) (rate(http_request_duration_seconds_bucket[1m])))
+      - record: flutterzon:http_error_ratio:rate1m
+        expr: |
+          sum by (deployment, route) (rate(http_request_errors_total[1m]))
+          /
+          sum by (deployment, route) (rate(http_requests_total[1m]))

@@ -21,11 +21,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "storefront" / "static"
-# Must match the default config object (and key order) in app.js modelTab().
-WHATIF_DEFAULT = {
-    "replicas": 4, "cpu_cores": 0.5, "memory_mib": 1024, "db_pool_size": 50,
-    "cache_enabled": True, "target_rps": 300, "workload": "flash_sale", "mode": "static",
-}
 
 
 def _get(base: str, path: str, body: dict | None = None) -> object:
@@ -50,12 +45,11 @@ def build(base: str, out: Path) -> dict[str, int]:
     snap.mkdir(parents=True)
     shutil.copytree(STATIC, out / "static", ignore=shutil.ignore_patterns("shield.js"))
 
-    paths = ["/api/health", "/api/testbed", "/api/lab/history", "/api/lab/constraints", "/api/lab/shield"]
+    paths = ["/api/health", "/api/testbed", "/api/lab/history", "/api/lab/constraints", "/api/lab/repository", "/api/lab/shield"]
     history = _get(base, "/api/lab/history")
     paths += [f"/api/lab/tests/{h['id']}" for h in history]  # type: ignore[index]
     for path in paths:
         (snap / _key(path)).write_text(json.dumps(_get(base, path)))
-    (snap / "lab_whatif.json").write_text(json.dumps(_get(base, "/api/lab/whatif", WHATIF_DEFAULT)))
 
     commit = subprocess.run(
         ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False
@@ -63,7 +57,6 @@ def build(base: str, out: Path) -> dict[str, int]:
     demo = {
         "captured": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "commit": commit,
-        "whatif_default": WHATIF_DEFAULT,
     }
     html = (STATIC / "index.html").read_text()
     html = html.replace(
