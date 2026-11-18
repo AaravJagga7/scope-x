@@ -1249,8 +1249,11 @@
     const running = s.state === "running";
     if (!el.dataset.built) {
       el.dataset.built = "1";
+      const stressPeak = Math.min(P.max_rps, 240);
       el.innerHTML = `<h3>Load on the website</h3>
         <div class="tiny" style="margin-bottom:8px">Virtual shoppers using test accounts. Real users, products and orders are only read. Ceiling: ${P.max_rps} req/s.</div>
+        <button class="btn" id="ijl-stress" style="width:100%;background:var(--bad);color:#fff;margin-bottom:6px">🔥 Flash-sale stress test</button>
+        <div class="tiny" style="margin-bottom:10px">Hammers the site with a flash-sale spike up to ${stressPeak} req/s of simulated customers, plus CPU burn, so you watch the graph climb and go red. Auto-stops after ~90 s; turn on the shield first to see it hold the line.</div>
         <div class="field"><label>Pattern</label><select id="ijl-profile">${Object.entries(P.profiles).map(([k, v]) => `<option value="${k}" title="${esc(v.about)}"${k === "mixed" ? " selected" : ""}>${esc(v.label)}</option>`).join("")}</select></div>
         ${slider("ijl-rps", "Requests per second", 1, Math.min(200, P.max_rps), 1, 20)}
         ${slider("ijl-share", "Share of shoppers who check out", 0, 1, 0.05, 0.3)}
@@ -1263,6 +1266,17 @@
         try {
           if (ij.load && ij.load.state === "running") { const b = body(); await api("/api/inject/load/set", { method: "POST", body: JSON.stringify({ rps: b.rps, checkout_share: b.checkout_share }) }); injMsg("Load updated while running"); }
           else { await api("/api/inject/load/start", { method: "POST", body: JSON.stringify(body()) }); injMsg("Load started"); }
+        } catch (e) { injMsg(e.message, true); }
+        injLoadLoad(); injLoadEvents();
+      });
+      $("#ijl-stress").addEventListener("click", async () => {
+        const peak = Math.min((ij.profiles || { max_rps: 300 }).max_rps, 240);
+        const base = Math.max(1, Math.floor(peak / 4));
+        try {
+          // CPU burn makes it a real stress test (auto-reverts); then the flash-sale load spike.
+          await api("/api/inject/set", { method: "POST", body: JSON.stringify({ param: "cpu_burn_ms", value: 15, target: "all", duration_s: 150, reason: "flash-sale stress test" }) });
+          await api("/api/inject/load/start", { method: "POST", body: JSON.stringify({ profile: "flash_sale", rps: base, peak_multiplier: 4, pre_s: 10, spike_s: 45, duration_s: 90, checkout_share: 0.4, users: 40, reason: "flash-sale stress test" }) });
+          injMsg(`Flash-sale stress test running: spiking to ~${base * 4} req/s`);
         } catch (e) { injMsg(e.message, true); }
         injLoadLoad(); injLoadEvents();
       });

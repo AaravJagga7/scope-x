@@ -4,7 +4,7 @@ PYTHON := $(shell if [ -f $(VENV)/bin/python ]; then echo $(VENV)/bin/python; el
 RUFF := $(shell if [ -f $(VENV)/bin/ruff ]; then echo $(VENV)/bin/ruff; else echo ruff; fi)
 PYTEST := $(shell if [ -f $(VENV)/bin/pytest ]; then echo $(VENV)/bin/pytest; else echo pytest; fi)
 
-.PHONY: all up down test lint e2e setup clean store reset-data scale status livelab-control livelab-load livelab-load-cleanup livelab-prometheus livelab-monitor livelab-up livelab-down livelab-restart livelab-status
+.PHONY: all up down test lint e2e setup clean store reset-data scale status livelab-control livelab-load livelab-load-cleanup livelab-prometheus livelab-monitor livelab-up livelab-down livelab-restart livelab-status shoppers shoppers-stop
 
 all: lint test
 
@@ -58,6 +58,12 @@ livelab-prometheus:
 # Live Lab monitor (Task F6) on :8093: /api/snapshot, /api/history, /stream (SSE).
 livelab-monitor:
 	@$(PYTHON) -m livelab.monitor --port $${MONITOR_PORT:-8093}
+
+# Visible automated-shopper windows for the flash-sale demo (opens Chrome windows).
+shoppers:
+	@$(PYTHON) scripts/visible_shoppers.py up --count $${COUNT:-6} $${API_LOAD:+--api-load}
+shoppers-stop:
+	@$(PYTHON) scripts/visible_shoppers.py down
 
 # Remove every load-test user, product and order from the Flutterzon database.
 livelab-load-cleanup:
