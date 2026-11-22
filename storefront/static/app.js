@@ -1059,6 +1059,20 @@
     on("chaos-kill1", () => { if (confirm("Crash one Flutterzon backend process? It stays down until Recover.")) injChaos("/api/inject-chaos", { action: "kill_one" }, "Crashing 1 backend"); });
     on("chaos-killall", () => { if (confirm("Crash ALL backend processes? The website goes fully down until you Recover.")) injChaos("/api/inject-chaos", { action: "kill_all" }, "Crashing ALL backends"); });
     on("chaos-recover", () => injChaos("/api/inject-chaos", { action: "recover" }, "Restarting backends"));
+    on("chaos-botnet", async () => {
+      const max = (ij.profiles || { max_rps: 300 }).max_rps || 300;
+      if (!confirm(`Unleash a simulated botnet of 40 bots flooding your LOCAL Flutterzon with repeated bursts up to ${max} req/s? (Auto-stops after ~2 min; never leaves this machine.)`)) return;
+      const el = $("#chaos-msg"); if (el) el.innerHTML = `<span class="muted">Summoning the swarm…</span>`;
+      try { await api("/api/inject/load/stop", { method: "POST", body: "{}" }); } catch { /* none running */ }
+      try {
+        // repeated_bursts: a constant flood at the ceiling PLUS waves of 150 bot journeys every 6 s,
+        // checkout-heavy so it hammers the DB-writing purchase path hardest. Local only, ceiling enforced.
+        await api("/api/inject/load/start", { method: "POST", body: JSON.stringify({ profile: "repeated_bursts", rps: max, burst_size: 150, burst_every_s: 6, checkout_share: 0.5, users: 40, duration_s: 120, reason: "botnet swarm (DDoS simulation)" }) });
+        await api("/api/inject/set", { method: "POST", body: JSON.stringify({ param: "cpu_burn_ms", value: 10, target: "all", duration_s: 120, reason: "botnet swarm" }) });
+        if (el) el.innerHTML = `<span style="color:var(--bad)">🤖 Botnet swarm unleashed — watch the chart turn red. Stop any time with the Load panel's Stop, or Recover.</span>`;
+        injLoadLoad(); injLoadEvents();
+      } catch (e) { if (el) el.innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; }
+    });
   }
 
   async function injectPage() {
@@ -1087,12 +1101,13 @@
           <div class="panel" id="fz-card"><div class="muted small">Loading Flutterzon…</div></div>
           <div class="panel chaos" id="ij-chaos" hidden>
             <h3>☠ Chaos mode <span class="label-chip" style="background:color-mix(in srgb,var(--bad) 20%,var(--surface));color:var(--bad)">hidden</span></h3>
-            <div class="tiny" style="margin-bottom:10px">Deliberately break the Flutterzon website to watch it fail and recover. Local testbed only; every action is logged. Crashed backends stay down until you hit Recover.</div>
+            <div class="tiny" style="margin-bottom:10px">Deliberately break the Flutterzon website to watch it fail and recover. <b>Local testbed only</b> — the swarm floods your own localhost server and physically cannot target any other host; every action is logged and auto-stops. Crashed backends stay down until you hit Recover.</div>
             <div class="inj-presets">
               <button class="inj-chip" id="chaos-laggy">Make it laggy (+600 ms)</button>
               <button class="inj-chip" id="chaos-verylaggy">Make it crawl (+2 s, jittery)</button>
               <button class="inj-chip chaos-red" id="chaos-kill1">💥 Crash 1 backend</button>
               <button class="inj-chip chaos-red" id="chaos-killall">☠ Crash ALL backends</button>
+              <button class="inj-chip chaos-red" id="chaos-botnet">🤖 Botnet swarm (DDoS sim)</button>
               <button class="inj-chip chaos-green" id="chaos-recover">♻ Recover backends</button>
             </div>
             <div id="chaos-msg" class="tiny" style="margin-top:8px"></div>
