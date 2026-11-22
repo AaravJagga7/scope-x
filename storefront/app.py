@@ -41,6 +41,9 @@ from storefront.shield import Shield
 from storefront.testbed import URLS, Testbed, TestbedConfig
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+REPO_DIR = Path(__file__).resolve().parent.parent
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 CART_COOKIE = "bz_cart"
 
 testbed = Testbed()
@@ -83,7 +86,7 @@ app = FastAPI(title="Bazaaro", lifespan=lifespan)
 # changes the testbed or starts/stops tests needs the header ``x-lab-token``.
 LAB_TOKEN = os.getenv("LAB_TOKEN", "")
 _PROTECTED_PREFIXES = ("/api/testbed/apply", "/api/lab/slo", "/api/lab/tests", "/api/lab/shield/",
-                       "/api/flutterzon/mirror", "/api/inject/", "/api/inject-chaos")
+                       "/api/flutterzon/mirror", "/api/inject/", "/api/inject-chaos", "/api/ai-summary")
 
 
 @app.middleware("http")
@@ -451,6 +454,92 @@ async def testbed_apply(body: dict[str, Any]) -> dict[str, Any]:
     except (TypeError, ValueError) as exc:
         raise HTTPException(422, str(exc)) from exc
     return await run_in_threadpool(testbed.apply, cfg)
+
+
+def _groq_key() -> str | None:
+    k = os.getenv("GROQ_API_KEY")
+    if k:
+        return k.strip()
+    try:
+        return (REPO_DIR / ".livelab" / "groq_token").read_text().strip() or None
+    except OSError:
+        return None
+
+
+async def _diagnose_context() -> dict[str, Any]:
+    """Compact snapshot of what's happening now, for the AI to reason over. No secrets, no PII.
+    Kept small (well under ~1500 tokens) so it fits Groq's free-tier per-minute budget."""
+    try:
+        fz = await flutterzon.status(slo.p95_ms, slo.error_pct)
+    except Exception:  # noqa: BLE001
+        fz = {}
+    mon = fz.get("monitor") or {}
+    ov = mon.get("overall") or {}
+    bad_groups = [{"g": g.get("group"), "status": g.get("status"), "p95_ms": g.get("p95_ms"), "err%": g.get("error_pct")}
+                  for g in (mon.get("groups") or []) if g.get("status") in ("warning", "violated")]
+    inst = [{"i": (i.get("instance") or "").split(":")[-1], "status": i.get("status"), "cpu": i.get("cpu_cores"),
+             "loop_p99_ms": i.get("eventloop_lag_p99_ms"), "pool": i.get("db_pool")}
+            for i in (mon.get("instances") or [])]
+    bn = mon.get("bottleneck") or {}
+    ld = fz.get("load") or {}
+    sh = fz.get("shield") or {}
+    routes = {r.get("id"): {"ms": r.get("last_ms"), "p95": r.get("p95_ms"), "health": r.get("health")}
+              for r in (fz.get("routes") or [])}
+    faults = {k.get("param"): k.get("value") for k in ((fz.get("last_sync") or {}).get("results") or []) if k.get("value")}
+    return {
+        "slo": {"p95_ms": slo.p95_ms, "error_pct": slo.error_pct},
+        "overall": {"status": ov.get("status"), "p95_ms": ov.get("p95_ms"), "err%": ov.get("error_pct"),
+                    "rps": ov.get("rps"), "instances_up": ov.get("instances_up"), "of": ov.get("instances_total")},
+        "unhealthy_route_groups": bad_groups,
+        "instances": inst,
+        "bottleneck_heuristic": {"suspect": bn.get("suspect"), "why": bn.get("explanation")},
+        "active_injected_faults": faults,
+        "testbed_config": testbed.status().get("config"),
+        "probe_latency_ms": routes,
+        "load_generator": {"state": ld.get("state"), "requested_rps": ld.get("requested_rps"),
+                           "achieved_rps": ld.get("achieved_rps"), "saturated": ld.get("generator_saturated")},
+        "shield": {"layers": sh.get("layers"), "queued": (sh.get("counters") or {}).get("queue_required"),
+                   "blocked": (sh.get("counters") or {}).get("blocked")},
+        "notes": ("flutterzon 'checkout' probe is a login-less DRY-RUN: HTTP 401 is the expected healthy outcome "
+                  "(judge it by latency only). 'bottleneck' is a heuristic, not proven causation."),
+    }
+
+
+class AiBody(BaseModel):
+    question: str = Field(default="What is the problem happening right now, and what should I change?", max_length=400)
+
+
+@app.post("/api/ai-summary")
+async def ai_summary(body: AiBody | None = None) -> dict[str, Any]:
+    key = _groq_key()
+    if not key:
+        raise HTTPException(503, "No Groq API key configured (set GROQ_API_KEY or .livelab/groq_token).")
+    body = body or AiBody()
+    ctx = await _diagnose_context()
+    system = ("You are an SRE assistant analysing a live e-commerce web-app testbed (Flutterzon) run by the "
+              "SCOPE-X constraint-discovery project. You are given a JSON snapshot of live metrics: SLO targets, "
+              "per-route and per-instance latency/errors, a bottleneck heuristic, active injected faults, load "
+              "generator state, and the flash-sale shield. Answer in plain English for the operator. Be concise "
+              "(<= 180 words). State: (1) is the SLO being met right now? (2) what, if anything, is wrong and the "
+              "most likely cause, citing the actual numbers; (3) one or two concrete things to change. Only use "
+              "the numbers given — never invent values. If everything is healthy, say so plainly. The 'bottleneck' "
+              "field is a heuristic, not proven causation; treat it as such.")
+    assert _client is not None
+    try:
+        r = await _client.post(GROQ_URL, timeout=30.0, headers={"Authorization": f"Bearer {key}"},
+                               json={"model": GROQ_MODEL, "temperature": 0.2, "max_tokens": 700,
+                                     "messages": [{"role": "system", "content": system},
+                                                  {"role": "user", "content": f"{body.question}\n\nLive snapshot:\n{json.dumps(ctx, default=str)}"}]})
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"Could not reach Groq: {e}") from e
+    if r.status_code >= 400:
+        detail = r.json().get("error", {}).get("message", r.text[:200]) if r.headers.get("content-type", "").startswith("application/json") else r.text[:200]
+        raise HTTPException(502, f"Groq error {r.status_code}: {detail}")
+    data = r.json()
+    text = (data.get("choices") or [{}])[0].get("message", {}).get("content", "").strip()
+    usage = data.get("usage") or {}
+    return {"summary": text or "(no response)", "model": GROQ_MODEL, "at": time.time(),
+            "tokens": usage.get("total_tokens"), "context": ctx}
 
 
 @app.get("/api/flutterzon")

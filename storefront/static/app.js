@@ -60,6 +60,7 @@
     sweep: '<path d="M3 20 9 13l4 4 8-11"/><path d="M15 6h6v6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     inject: '<path d="m18 2 4 4M17 7l3-3M19 9 9 19l-4 1 1-4L16 6l3 3ZM14 8l2 2M11 11l2 2"/>',
+    ai: '<path d="M12 3a4 4 0 0 1 4 4c1.7.4 3 1.9 3 3.7 0 1-.4 1.9-1 2.6M12 3a4 4 0 0 0-4 4c-1.7.4-3 1.9-3 3.7 0 2.1 1.7 3.8 3.8 3.8M12 3v18M8 21h8"/>',
   };
   const icon = (name, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
   const PAGES = [
@@ -69,6 +70,7 @@
     { id: "shield", hash: "#/shield", label: "Flash-sale shield", title: "Flash-sale shield", sub: "Waiting room, stock reservations and bot defence, plus the off-vs-on drop test." },
     { id: "repo", hash: "#/repo", label: "Repository", title: "Constraint repository", sub: "Constraints measured on the real testbed, how they move when a setting changes, and how the model-learned rules hold up on real data." },
     { id: "inject", hash: "#/inject", label: "Inject", title: "Inject: play with the Flutterzon website", sub: "Inject delays, errors, outages, slow databases, limits and load into the live Flutterzon website and watch it respond. Real requests, real measurements; every change is logged and faults switch themselves off." },
+    { id: "ai", hash: "#/ai", label: "AI summary", title: "AI diagnosis", sub: "Ask an AI to read the live metrics and explain, in plain English, what is going wrong right now and what to change." },
   ];
 
   function initShell() {
@@ -318,6 +320,131 @@
     C.barChart(el, { bars: bars.map((b) => ({ ...b, color: b.value > slo ? C.css("--bad") : C.css("--ink") })), hLine: { y: slo, label: `SLO ${slo} ms` }, yUnit: " ms", height: 330, empty: "No data yet" });
   }
 
+  // ------------------------------------------------------------------ report (viva / mentor doc)
+  function latestSweepBound() {
+    const sw = (state.history || []).filter((x) => x.kind === "sweep" && x.result && x.result.observed_bound);
+    return sw.length ? sw[0].result.observed_bound : null;
+  }
+  function buildReportHtml() {
+    const h = state.health || {}, slo = h.slo || { p95_ms: 500, error_pct: 1 };
+    const cfg = (state.testbed && state.testbed.config) || {};
+    const liveP95 = Math.round(Math.max(h.store_p95_ms || 0, h.load_test_p95_ms || 0)) || null;
+    const bound = latestSweepBound();
+    const cacheOn = !!cfg.cache_enabled, pool = cfg.db_pool_size ?? "–", cw = cfg.checkout_workers ?? 1;
+    const now = new Date();
+    const n = (v, d = "–") => (v == null || Number.isNaN(v) ? d : v);
+    // worked numbers
+    const pErr = 0.10, tries = 3, attempts = ((1 - Math.pow(pErr, tries)) / (1 - pErr)).toFixed(2);
+    const sloP = slo.error_pct / 100, sloAtt = ((1 - Math.pow(sloP, tries)) / (1 - sloP)).toFixed(3);
+    const lam = 500, hit = 0.8, lamDb = lam * (1 - hit);
+    const F = (title, body) => `<section><h2>${title}</h2>${body}</section>`;
+    const eq = (x) => `<div class="eq">${x}</div>`;
+    const row = (a, b, c) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`;
+    return `<!doctype html><html><head><meta charset="utf-8"><title>SCOPE-X — Model & Results Report</title>
+<style>
+  :root{color-scheme:light}
+  body{font:15px/1.6 Georgia,'Times New Roman',serif;color:#1a1a1a;max-width:860px;margin:0 auto;padding:40px 28px;background:#fff}
+  h1{font-size:26px;margin:0 0 2px} h2{font-size:19px;border-bottom:2px solid #333;padding-bottom:4px;margin:30px 0 10px}
+  h3{font-size:15px;margin:16px 0 4px} .sub{color:#555;margin:0 0 18px}
+  .eq{background:#f5f5f3;border-left:3px solid #888;padding:8px 12px;margin:8px 0;font-family:'Cambria Math','Courier New',monospace;font-size:14px;overflow-x:auto}
+  table{border-collapse:collapse;width:100%;margin:10px 0;font-size:13.5px} th,td{border:1px solid #ccc;padding:5px 8px;text-align:left;vertical-align:top}
+  th{background:#efefec} .muted{color:#666} .tag{display:inline-block;font-size:11px;background:#e8eefc;color:#1a3a7a;border-radius:4px;padding:1px 6px;margin-left:6px}
+  .live{background:#eaf7ee;border:1px solid #bfe3c9;border-radius:6px;padding:10px 14px;margin:10px 0}
+  .warn{color:#a23} ul{margin:6px 0 6px 20px} .toolbar{position:sticky;top:0;background:#fff;padding:8px 0;border-bottom:1px solid #ddd;margin-bottom:10px}
+  button{font:14px serif;padding:6px 14px;border:1px solid #333;background:#333;color:#fff;border-radius:6px;cursor:pointer}
+  @media print{.toolbar{display:none}body{padding:0}}
+  code{background:#f0f0ee;padding:1px 4px;border-radius:3px;font-size:13px}
+</style></head><body>
+<div class="toolbar"><button onclick="window.print()">Print / Save as PDF</button> <span class="muted">Generated from the live testbed on ${now.toLocaleString()}</span></div>
+<h1>SCOPE-X — Mathematical Model &amp; Results Report</h1>
+<p class="sub">Discovering operational constraints with fewer experiments after infrastructure change. Formulas below are derived; numbers tagged <span class="tag">measured</span> come from this running local testbed, <span class="tag">model</span> from the equations.</p>
+
+${F("1 · Three-model structure", `
+  <table><tr><th>Model</th><th>What it is</th><th>In this project</th></tr>
+  ${row("Mathematical", "The equations in this document: queueing, error/retry, cache, rate-limit, recovery.", "Predicts latency, throughput and failure before running anything.")}
+  ${row("Computational", "Executable form of the maths plus search.", "Boundary-sweep + bisection stress agent, GP/Bayesian surrogate, Z3 constraint checking, constraint learning.")}
+  ${row("Software", "The running system under test and the tooling.", "Flutterzon (Node/Mongo) behind a proxy; FastAPI control plane, load generator, Prometheus + monitor, Constraint Lab.")}
+  </table>`)}
+
+${F("2 · Formula → module map", `
+  <table><tr><th>Formula / method</th><th>Module that uses it</th></tr>
+  ${row("Little's law, M/M/c wait, utilisation ρ", "Mathematical Model Engine; monitor p95 / bottleneck heuristic")}
+  ${row("Error probability on pool-wait timeout; retry amplification", "Control plane (request_timeout, retry_count); load generator (retry-heavy)")}
+  ${row("Queue backlog growth &amp; drain", "Async order pipeline (RabbitMQ/Kafka consumers)")}
+  ${row("Cache hit ratio → DB load", "Cache knob; monitor DB-time share")}
+  ${row("Token bucket / admission control", "Flash-sale shield; control rate_limit &amp; admission knobs")}
+  ${row("Bisection on the SLO boundary", "Stress agent / boundary sweep (Live tests)")}
+  ${row("Gini / precision-recall-support", "Constraint learning (discovery)")}
+  ${row("Levels^factors, Latin-hypercube / Bayesian", "Experiment design; acquisition &amp; surrogate")}
+  </table>`)}
+
+${F("3 · Queueing (latency vs load)", `
+  <p>Each backend worker is a server of rate μ (req/s); with c workers and arrival rate λ:</p>
+  ${eq("ρ = λ / (c·μ)   (utilisation, must be &lt; 1)")}
+  ${eq("L = λ·W   (Little's law: items in system = arrival rate × time in system)")}
+  ${eq("W ≈ W_q + 1/μ ,   W_q ≈ 1 / (c·μ·(1 − ρ))   (wait explodes as ρ → 1)")}
+  <p>This is why p95 is flat until the knee, then rises steeply: near saturation a small λ rise multiplies W_q by 1/(1−ρ).</p>
+  <div class="live"><b>This testbed</b> <span class="tag">measured</span>: checkout workers c = ${cw}, SLO p95 ≤ ${slo.p95_ms} ms, live p95 ${n(liveP95)} ms${bound ? `, last measured SLO bound ≈ <b>${n(bound.last_rps_meeting_slo)} req/s</b> (first violation at ${n(bound.first_rps_violating_slo)} req/s)` : "; run a boundary sweep to measure the bound"}.</div>`)}
+
+${F("4 · Error rate, timeouts and retries", `
+  <p>A request fails when its wait for a resource (e.g. a DB pool slot) exceeds the timeout. If a single try fails with probability p and a client retries up to N tries, the expected attempts per user request is a geometric sum:</p>
+  ${eq("E[attempts] = (1 − p^N) / (1 − p)     and     effective load λ_eff = λ · E[attempts]")}
+  <p><span class="tag">model</span> Worked: p = ${(pErr*100)}%, N = ${tries} ⇒ E[attempts] = <b>${attempts}</b> (so retries add ~${Math.round((attempts-1)*100)}% load). At this testbed's SLO error limit p = ${slo.error_pct}% ⇒ E[attempts] = ${sloAtt}.</p>
+  <p class="warn">Danger: retries during overload raise λ_eff, which raises p, which triggers more retries — a positive feedback loop (see §8). Keep N small and add backoff.</p>`)}
+
+${F("5 · Message-queue backlog (async orders)", `
+  <p>With arrival rate λ into a topic and total consumer capacity C (msg/s):</p>
+  ${eq("backlog growth rate = λ − C      (grows while λ &gt; C)")}
+  ${eq("time to drain B = B / (C − λ)     (only once λ &lt; C)")}
+  <p><span class="tag">model</span> Worked: λ = 200, C = 150 ⇒ backlog grows 50/s; cut load to λ = 100 and a 3000-message backlog drains in 3000/(150−100) = 60 s.</p>`)}
+
+${F("6 · Cache maths", `
+  <p>With hit ratio h, only misses reach the database:</p>
+  ${eq("λ_db = λ · (1 − h)")}
+  <p><span class="tag">model</span> Worked: λ = ${lam} req/s, h = ${hit*100}% ⇒ λ_db = <b>${lamDb} req/s</b> on the database. If the cache fails (h → 0) the DB load jumps 5×, which is why cache loss is a classic trigger of metastable collapse.</p>
+  <div class="live"><b>This testbed</b> <span class="tag">measured</span>: product cache is <b>${cacheOn ? "ON" : "OFF"}</b>, DB pool size ${pool}. ${cacheOn ? "With the cache off the same traffic hits the DB directly." : "Cache is off, so every read reaches MongoDB."}</div>`)}
+
+${F("7 · Rate limiting &amp; admission control", `
+  <p>A token bucket refills r tokens/s up to capacity b; each request spends one token:</p>
+  ${eq("accepted rate ≈ min(λ, r) ,   instantaneous burst absorbed ≤ b")}
+  <p>Admission control caps concurrency at K with a bounded queue of size Q; arrivals beyond K+Q are rejected fast (shed load) rather than queued forever — this bounds W_q and protects the SLO at the cost of some rejections.</p>`)}
+
+${F("8 · Recovery time &amp; metastable failure", `
+  <p>After an overload trigger is removed, the system recovers only if the effective load has dropped below capacity:</p>
+  ${eq("recovery time ≈ B / (μ_eff − λ_eff) ,   requires λ_eff &lt; μ_eff")}
+  <p>A <b>metastable failure</b> is when the system stays overloaded <i>after</i> the trigger is gone: retries (λ_eff = λ·E[attempts]) and a cold cache (λ_db up) keep λ_eff above capacity, so the queue never drains. Breaking it needs load shedding (admission control), stopping retries, or warming the cache — not just removing the original spike.</p>`)}
+
+${F("9 · Experiment design", `
+  <p>A full factorial over F factors at L levels each needs L<sup>F</sup> runs:</p>
+  ${eq("runs = L^F     e.g. 4^5 = 1024 experiments")}
+  <p>SCOPE-X avoids this: Latin-hypercube sampling plus a Bayesian surrogate (GP) and active acquisition find the SLO boundary in far fewer runs, which is the project's core claim — <i>fewer experiments than full rediscovery after each infrastructure change</i>.</p>`)}
+
+${F("10 · When the model is wrong", `
+  <ul>
+    <li>Plot measured vs predicted p95; systematic gaps mean an assumption is off.</li>
+    <li>M/M/c assumes exponential, independent service times — check with the real latency histogram.</li>
+    <li>ρ &lt; 1 must hold; above it the formulas diverge (and so does the system).</li>
+    <li>Linearity (e.g. cost = r + 0.05·c) is an assumption to validate, not a given — see the symbols table.</li>
+  </ul>`)}
+
+${F("11 · Symbols", `
+  <table><tr><th>Symbol</th><th>Meaning</th><th>Unit</th></tr>
+  ${row("λ", "Arrival rate", "req/s")} ${row("μ", "Service rate per worker", "req/s")} ${row("c", "Workers / replicas", "count")}
+  ${row("ρ", "Utilisation λ/(cμ)", "–")} ${row("W, W_q", "Time in system, queue wait", "s")} ${row("L", "Items in system", "count")}
+  ${row("h", "Cache hit ratio", "0–1")} ${row("λ_db", "Load reaching the DB", "req/s")} ${row("p", "Single-try failure probability", "0–1")}
+  ${row("N", "Max tries (1 + retries)", "count")} ${row("λ_eff", "Effective load with retries", "req/s")} ${row("r, b", "Token refill rate, bucket size", "tok/s, tok")}
+  ${row("C, B", "Consumer capacity, backlog", "msg/s, msg")} ${row("K, Q", "Admission concurrency, queue size", "count")}
+  </table>`)}
+
+<p class="muted" style="margin-top:28px;border-top:1px solid #ccc;padding-top:10px">SCOPE-X · SLO p95 ≤ ${slo.p95_ms} ms, errors ≤ ${slo.error_pct}%. Testbed: ${(state.testbed && state.testbed.storage) || "local"}. Formulas are derived models; live figures are measured on this machine and will vary.</p>
+</body></html>`;
+  }
+  function openReport() {
+    const w = window.open("", "_blank");
+    if (!w) { alert("Allow pop-ups to open the report."); return; }
+    w.document.open(); w.document.write(buildReportHtml()); w.document.close();
+  }
+
   // ------------------------------------------------------------------ lab pages (unchanged logic)
   function labPage(fn) {
     view.innerHTML = `<div id="lab-body"></div>`;
@@ -351,6 +478,11 @@
             <button class="btn secondary" id="slo-save" style="width:100%">Save SLO</button>
           </div>
           <div class="panel controls">
+            <h3>Report</h3>
+            <div class="tiny" style="margin-bottom:10px">A document for your viva / mentor: the three-model structure and the SCOPE-X formulas (queues, errors &amp; retries, cache, rate limiting, recovery), a symbols table and experiment-design maths — with this testbed's current numbers plugged in as a worked example. Opens in a new tab to print or save as PDF.</div>
+            <button class="btn" id="gen-report" style="width:100%">📄 Generate model &amp; results report</button>
+          </div>
+          <div class="panel controls">
             <h3>Run a constraint test</h3>
             <div class="field"><label>Test</label><select id="t-kind">
               <option value="sweep">Boundary sweep (find the SLO bound)</option>
@@ -380,6 +512,7 @@
     every(renderFz, 2000);
     $("#t-kind").addEventListener("change", renderParams);
     renderTbStatus(tb);
+    $("#gen-report").addEventListener("click", () => openReport());
     $("#apply").addEventListener("click", async (e) => {
       e.target.disabled = true; e.target.textContent = "Resetting & relaunching…";
       const conf = Object.fromEntries(["checkout_workers", "inventory_workers", "payment_latency_ms", "payment_failure_rate", "order_delay_ms"].map((k) => [k, +$("#" + k).value]));
@@ -1352,8 +1485,40 @@
       : `<span class="muted">Idle.</span>${s.last_stop ? ` <span class="tiny">Last run: ${esc(s.last_stop.reason)}</span>` : ""}`;
   }
 
+  // ------------------------------------------------------------------ AI summary
+  async function aiPage() {
+    view.innerHTML = `
+      <section class="card">
+        <div class="card-head"><div><h2>AI diagnosis</h2><div class="muted small">Sends the current live metrics (SLO, per-route latency/errors, bottleneck heuristic, active faults, load, shield) to an LLM (Groq) and asks what is wrong. No secrets or personal data are sent; the API key stays on the server.</div></div></div>
+        <div class="field" style="max-width:640px"><label>Question</label><input id="ai-q" value="What is the problem happening right now, and what should I change?"/></div>
+        <div style="display:flex;gap:8px;margin:10px 0"><button class="btn" id="ai-run">🩺 Diagnose now</button><button class="btn secondary" id="ai-auto">Auto-refresh: off</button></div>
+        <div id="ai-out"></div>
+      </section>`;
+    let auto = null;
+    async function run() {
+      const out = $("#ai-out"), btn = $("#ai-run");
+      btn.disabled = true; out.innerHTML = `<div class="notice">Reading the live metrics and asking the model…</div>`;
+      try {
+        const r = await api("/api/ai-summary", { method: "POST", body: JSON.stringify({ question: $("#ai-q").value.slice(0, 400) }) });
+        const paras = esc(r.summary).replace(/\n{2,}/g, "</p><p>").replace(/\n/g, "<br>");
+        out.innerHTML = `<div class="ai-card"><div class="ai-body"><p>${paras}</p></div>
+          <div class="tiny muted" style="margin-top:10px">model ${esc(r.model)}${r.tokens ? ` · ${r.tokens} tokens` : ""} · ${new Date(r.at * 1000).toLocaleTimeString()}</div>
+          <details class="tiny" style="margin-top:8px"><summary>Data sent to the model</summary><pre class="ai-ctx">${esc(JSON.stringify(r.context, null, 2))}</pre></details></div>`;
+      } catch (e) {
+        const hint = (e.status === 503) ? " Set the key in .livelab/groq_token or $GROQ_API_KEY and restart the Lab." : "";
+        out.innerHTML = `<div class="notice bad">${esc(e.message)}${hint}</div>`;
+      } finally { btn.disabled = false; }
+    }
+    $("#ai-run").addEventListener("click", run);
+    $("#ai-auto").addEventListener("click", (e) => {
+      if (auto) { clearInterval(auto); auto = null; e.target.textContent = "Auto-refresh: off"; e.target.classList.remove("danger"); }
+      else { auto = every(run, 30000); e.target.textContent = "Auto-refresh: 30 s"; e.target.classList.add("danger"); run(); }
+    });
+    run();
+  }
+
   // ------------------------------------------------------------------ router
-  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage] };
+  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage], ai: ["ai", aiPage] };
   async function route() {
     const parts = (location.hash || "#/").slice(1).split("?")[0].split("/").filter(Boolean);
     const [page, render] = ROUTES[parts[0] || ""] || [null, null];

@@ -279,3 +279,8 @@ input[type="range"] { width: 100%; accent-color: var(--ink); }
 .inj-chip.chaos-red:hover { background: color-mix(in srgb, var(--bad) 14%, var(--surface)); }
 .inj-chip.chaos-green { border-color: var(--good); color: var(--good); font-weight: 600; }
 .inj-chip.chaos-green:hover { background: color-mix(in srgb, var(--good) 14%, var(--surface)); }
+/* AI summary page */
+.ai-card { background: var(--surface-2); border-radius: 14px; padding: 16px 18px; max-width: 760px; }
+.ai-body { font-size: 15px; line-height: 1.6; }
+.ai-body p { margin: 0 0 10px; }
+.ai-ctx { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 11px; }
