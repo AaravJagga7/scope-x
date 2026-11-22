@@ -63,6 +63,9 @@
     ai: '<path d="M12 3a4 4 0 0 1 4 4c1.7.4 3 1.9 3 3.7 0 1-.4 1.9-1 2.6M12 3a4 4 0 0 0-4 4c-1.7.4-3 1.9-3 3.7 0 2.1 1.7 3.8 3.8 3.8M12 3v18M8 21h8"/>',
     sites: '<rect x="2" y="4" width="20" height="7" rx="2"/><rect x="2" y="13" width="20" height="7" rx="2"/><path d="M6 7.5h.01M6 16.5h.01"/>',
     math: '<path d="M4 4h16M9 4l-3 16M15 4l3 16M4 11h16M3 18h7"/>',
+    arch: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="8.5" y="14" width="7" height="7" rx="1"/><path d="M6.5 10v2a2 2 0 0 0 2 2h0M17.5 10v2a2 2 0 0 1-2 2h0"/>',
+    results: '<path d="M3 3v18h18M7 14l3-3 3 3 5-6"/>',
+    story: '<path d="M5 3h14a1 1 0 0 1 1 1v16l-4-3-4 3-4-3-4 3V4a1 1 0 0 1 1-1z"/>',
   };
   const icon = (name, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
   const PAGES = [
@@ -75,6 +78,9 @@
     { id: "ai", hash: "#/ai", label: "AI summary", title: "AI diagnosis", sub: "Ask an AI to read the live metrics and explain, in plain English, what is going wrong right now and what to change." },
     { id: "sites", hash: "#/sites", label: "Monitored sites", title: "Monitored websites", sub: "Server-side monitoring (from Prometheus via the monitor) for every website: the Amazon clone (Flutterzon) and the Myntra clone. Switch sites to compare." },
     { id: "math", hash: "#/math", label: "How it works", title: "The maths behind SCOPE-X", sub: "Z3 (SMT), the CEGIS verification loop, constraint learning, Bayesian search and boundary bisection — each explained, with this project's real learned constraints and verification run shown live." },
+    { id: "story", hash: "#/story", label: "Guided demo", title: "One-click guided demo", sub: "Watch the whole pipeline end to end: a healthy site, an injected fault that breaks the SLO, the monitor naming the bottleneck, a sweep that learns the boundary, and recovery — hands-off." },
+    { id: "results", hash: "#/results", label: "Results & validity", title: "Results and validity", sub: "Every saved experiment run as a reproducible row: config, measured SLO boundary, p95, load-generator saturation and git commit. Export to CSV." },
+    { id: "arch", hash: "#/arch", label: "Architecture", title: "Architecture & limitations", sub: "How the pieces fit together, and an honest list of what this testbed does and does not prove." },
   ];
 
   function initShell() {
@@ -1532,7 +1538,7 @@ ${F("11 · Symbols", `
     view.innerHTML = `
       <section class="card">
         <div class="card-head"><div><h2>Monitored websites <span class="label-chip live">live</span></h2><div class="muted small">Measured server-side by Prometheus (every 5 s). SLO status, per-route and per-instance latency, DB and the bottleneck heuristic — the same view for each site.</div></div>
-          <div class="field" style="min-width:220px"><label>Site</label><select id="site-sel">${services.map((x) => `<option value="${esc(x.id)}"${x.id === saved ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select></div></div>
+          <div class="head-actions"><a class="btn secondary" href="http://127.0.0.1:3001/d/scopex-sites" target="_blank" rel="noopener" title="Grafana (make grafana), login admin/admin">Open in Grafana ↗</a><div class="field" style="min-width:200px"><label>Site</label><select id="site-sel">${services.map((x) => `<option value="${esc(x.id)}"${x.id === saved ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select></div></div></div>
         <div id="site-kpis" class="kpis"></div>
         <div id="site-bn" class="tiny" style="margin:6px 0 2px"></div>
       </section>
@@ -1604,6 +1610,7 @@ ${F("11 · Symbols", `
           <li>If it really violates, add a clause excluding it: <code>C ← C ∧ clause</code>, and loop.</li>
         </ol>
         <p>The result is both a <b>symbolic proof</b> (Z3 finds no more counterexamples) and <b>empirical grounding</b> (every refinement came from a real measured violation).</p>
+        <div style="margin:6px 0"><button class="btn secondary" id="math-cegis-run">Run CEGIS live (watch Z3 work)</button></div>
         <div id="math-cegis"><div class="muted small">Loading the real verification run…</div></div>`)}
 
       ${sec("3 · Learning the constraint from data", `
@@ -1631,6 +1638,40 @@ ${F("11 · Symbols", `
         <p class="tiny muted">A fuller write-up with the queueing, retry, cache and recovery maths is on the <a href="#/live">Live tests</a> page → “Generate report”.</p>`)}
       `;
     loadMath(vpill);
+    const rb = $("#math-cegis-run");
+    if (rb) rb.addEventListener("click", async () => {
+      rb.disabled = true; rb.textContent = "Z3 is working…";
+      const host = $("#math-cegis"); if (host) host.innerHTML = `<div class="notice">Running the CEGIS loop live — Z3 proposing counterexamples, each tested on the model…</div>`;
+      try { const c = await api("/api/lab/cegis/run", { method: "POST", body: JSON.stringify({ budget: 5 }) }); await renderCegisAnimated(c); }
+      catch (e) { if ($("#math-cegis")) $("#math-cegis").innerHTML = `<div class="notice bad">${esc(e.message)}</div>`; }
+      rb.disabled = false; rb.textContent = "Run CEGIS live (watch Z3 work)";
+    });
+  }
+  async function renderCegisAnimated(c) {
+    const host = $("#math-cegis"); if (!host) return;
+    const H = c.history || [];
+    host.innerHTML = `<div class="math-grid3">
+      <div class="kpi"><div class="v" id="cg-it">0</div><div class="k">Z3 iterations</div></div>
+      <div class="kpi"><div class="v" id="cg-re">0</div><div class="k">model checks</div></div>
+      <div class="kpi"><div class="v" id="cg-vf" style="color:var(--warn)">…</div><div class="k">verified in model</div></div></div>
+      <div class="math-constraint"><b>Started from:</b> <code>${esc(c.initial_constraint_str)}</code></div>
+      <table class="t"><tr><th>#</th><th>Z3 result</th><th>Counterexample</th><th>Model check</th><th>Refinement</th></tr><tbody id="cg-rows"></tbody></table>
+      <div id="cg-final"></div>`;
+    for (let i = 0; i < H.length; i++) {
+      await new Promise((r) => setTimeout(r, 900));
+      const h = H[i];
+      $("#cg-it").textContent = h.iteration;
+      if (h.counterexample_config) $("#cg-re").textContent = (+$("#cg-re").textContent) + 1;
+      const row = document.createElement("tr");
+      row.innerHTML = `<td>${h.iteration}</td><td>${h.model_verification_status === "COUNTEREXAMPLE_FOUND" ? '<span class="fz-chip warn">counterexample (SAT)</span>' : '<span class="fz-chip ok">no counterexample (UNSAT)</span>'}</td>
+        <td class="tiny">${h.counterexample_config ? esc(Object.entries(h.counterexample_config).map(([k, v]) => `${k}=${v}`).join(", ")) : "–"}</td>
+        <td class="tiny">${h.real_metrics ? `p95 ${Math.round(h.real_metrics.p95_latency_ms)} ms · ${h.real_slo_violated ? '<b class="bad-t">violated ✓</b>' : "ok"}` : "–"}</td>
+        <td class="tiny"><code>${esc(h.refinement_clause || "—")}</code></td>`;
+      $("#cg-rows").appendChild(row);
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    const vf = $("#cg-vf"); if (vf) { vf.textContent = c.is_verified_in_model ? "yes" : "no"; vf.style.color = `var(${c.is_verified_in_model ? "--good" : "--warn"})`; }
+    if ($("#cg-final")) $("#cg-final").innerHTML = `<div class="math-constraint ok" style="margin-top:8px"><b>Z3-verified constraint:</b> <code>${esc(c.final_constraint_str)}</code></div>`;
   }
   async function loadMath(vpill) {
     let d;
@@ -1680,8 +1721,156 @@ ${F("11 · Symbols", `
     }
   }
 
+  // ------------------------------------------------------------------ guided demo (one-click story)
+  let storyAbort = false;
+  function storyPage() {
+    const STEPS = [
+      ["Reset to a clean baseline", "Clear any injected faults so the site starts healthy."],
+      ["Baseline: the site is healthy", "Real requests to Flutterzon are fast and within the SLO."],
+      ["Inject a fault: slow checkout +800 ms", "A constraint the operator did not know about."],
+      ["The SLO breaks", "Checkout latency climbs past the 500 ms target - measured, live."],
+      ["The monitor names the likely bottleneck", "A heuristic over Prometheus metrics (not proven cause)."],
+      ["Learn the boundary with a sweep", "Step the load up and bisect where the SLO breaks."],
+      ["Verify it with Z3 / CEGIS", "The solver refines the rule until no counterexample remains."],
+      ["Recover", "Reset the fault; the site returns to baseline."],
+    ];
+    view.innerHTML = `
+      <section class="card"><div class="card-head"><div><h2>One-click guided demo</h2><div class="muted small">Runs the whole SCOPE-X pipeline hands-off against the live site - about 2 minutes. Watch each step light up.</div></div>
+        <div class="head-actions"><button class="btn" id="story-run">Run the guided demo</button><button class="btn danger" id="story-stop" disabled>Stop</button></div></div>
+        <div class="story-live" id="story-live">checkout p95: <b>-</b></div>
+        <ol class="story-steps" id="story-steps">${STEPS.map((x, i) => `<li id="story-${i}"><span class="story-dot"></span><div><b>${esc(x[0])}</b><div class="tiny muted">${esc(x[1])}</div><div class="tiny story-note" id="story-note-${i}"></div></div></li>`).join("")}</ol>
+      </section>`;
+    const setDot = (i, cls) => { const el = $("#story-" + i); if (el) el.className = cls; };
+    const note = (i, html, bad) => { const el = $("#story-note-" + i); if (el) el.innerHTML = `<span class="${bad ? "bad-t" : ""}">${html}</span>`; };
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    async function fzProbe() { try { const f = await api("/api/flutterzon"); return (f.routes || []).find((r) => r.id === "checkout") || {}; } catch { return {}; } }
+    let liveTimer = null;
+    async function updateLive() { const c = await fzProbe(); const el = $("#story-live"); if (el) el.innerHTML = `checkout p95: <b class="${(c.p95_ms || 0) > 500 ? "bad-t" : ""}">${c.p95_ms == null ? "-" : Math.round(c.p95_ms) + " ms"}</b> ${esc(c.health || "")}`; }
+    async function run() {
+      storyAbort = false; $("#story-run").disabled = true; $("#story-stop").disabled = false;
+      STEPS.forEach((_, i) => setDot(i, ""));
+      liveTimer = setInterval(updateLive, 1500); updateLive();
+      const step = async (i, fn) => { if (storyAbort) throw "abort"; setDot(i, "running"); await fn(); setDot(i, "done"); };
+      try {
+        await step(0, async () => { await api("/api/inject/reset", { method: "POST", body: "{}" }); await sleep(3000); });
+        await step(1, async () => { await sleep(3000); const c = await fzProbe(); note(1, `healthy - checkout ${c.p95_ms == null ? "-" : Math.round(c.p95_ms) + " ms"}`); });
+        await step(2, async () => { await api("/api/inject/set", { method: "POST", body: JSON.stringify({ param: "latency_ms", value: 800, target: "checkout", duration_s: 150, reason: "guided demo" }) }); note(2, "+800 ms applied to the checkout route"); await sleep(2000); });
+        await step(3, async () => { for (let k = 0; k < 6; k++) { await sleep(1500); const c = await fzProbe(); if ((c.p95_ms || 0) > 500) { note(3, `SLO violated - checkout p95 ${Math.round(c.p95_ms)} ms > 500 ms`, true); return; } } note(3, "latency elevated"); });
+        await step(4, async () => { try { const f = await api("/api/flutterzon"); const b = (f.monitor || {}).bottleneck || {}; note(4, b.explanation ? esc(b.explanation) : "no clear resource bottleneck - consistent with an injected delay"); } catch { note(4, "monitor unavailable"); } await sleep(1500); });
+        await step(5, async () => {
+          await api("/api/inject/reset", { method: "POST", body: "{}" }); await sleep(2500);
+          note(5, "running a boundary sweep... (~40 s)");
+          let t; try { t = await api("/api/lab/tests", { method: "POST", body: JSON.stringify({ kind: "sweep", params: { levels: [50, 100, 150, 200, 250], step_seconds: 4, checkout_share: 0.5 } }) }); }
+          catch (e) { note(5, "sweep could not start: " + esc(e.message), true); return; }
+          for (let k = 0; k < 40 && !storyAbort; k++) { await sleep(2000); const cur = await api(`/api/lab/tests/${t.id}`).catch(() => null); if (cur && cur.status !== "running") { const ob = (cur.result || {}).observed_bound; note(5, ob ? `learned: <code>${esc(ob.constraint)}</code>` : "sweep finished"); return; } }
+          note(5, "sweep still running - moving on");
+        });
+        await step(6, async () => {
+          note(6, "asking Z3 for counterexamples...");
+          try { const v = await api("/api/lab/cegis/run", { method: "POST", body: JSON.stringify({ budget: 5 }) });
+            note(6, `${v.is_verified_in_model ? "verified in model" : "not verified"} after ${v.iterations_run} Z3 iterations, ${v.total_real_experiments} testbed checks`); }
+          catch (e) { note(6, "CEGIS failed: " + esc(e.message), true); }
+          await sleep(1500);
+        });
+        await step(7, async () => { await api("/api/inject/reset", { method: "POST", body: "{}" }); await sleep(3000); const c = await fzProbe(); note(7, `recovered - checkout ${c.p95_ms == null ? "-" : Math.round(c.p95_ms) + " ms"}`); });
+      } catch (e) { if (e !== "abort") console.error(e); }
+      clearInterval(liveTimer); $("#story-run").disabled = false; $("#story-stop").disabled = true;
+    }
+    $("#story-run").addEventListener("click", run);
+    $("#story-stop").addEventListener("click", () => { storyAbort = true; api("/api/inject/reset", { method: "POST", body: "{}" }).catch(() => {}); });
+  }
+
+  // ------------------------------------------------------------------ results & validity
+  async function resultsPage() {
+    view.innerHTML = `<section class="card">
+      <div class="card-head"><div><h2>Results &amp; validity <span class="label-chip live">from disk</span></h2><div class="muted small">Every saved experiment run (data/experiments). Each row is reproducible: config, measured boundary, p95, whether the load generator saturated (a validity caveat), and the git commit.</div></div>
+        <div class="head-actions"><select id="rf-kind"><option value="">All types</option></select><button class="btn" id="rf-csv">Download CSV</button></div></div>
+      <div id="rf-summary" class="tiny muted" style="margin-bottom:8px"></div>
+      <div id="rf-table" class="scroll-x"><div class="muted small">Loading runs…</div></div></section>`;
+    let runs = [];
+    try { runs = (await api("/api/lab/runs?limit=500")).runs || []; }
+    catch (e) { $("#rf-table").innerHTML = `<div class="notice bad">${esc(e.message)}</div>`; return; }
+    const kinds = [...new Set(runs.map((r) => r.kind))].sort();
+    $("#rf-kind").innerHTML = `<option value="">All types (${runs.length})</option>` + kinds.map((k) => `<option value="${esc(k)}">${esc(k)} (${runs.filter((r) => r.kind === k).length})</option>`).join("");
+    const fmtCfg = (c) => `ck×${c.checkout_workers ?? "–"} · pay ${c.payment_latency_ms ?? "–"}ms · cache ${c.cache_enabled ? "on" : "off"} · pool ${c.db_pool_size ?? "–"}`;
+    function render() {
+      const f = $("#rf-kind").value;
+      const rows = runs.filter((r) => !f || r.kind === f);
+      const sat = rows.filter((r) => r.generator_saturated).length;
+      $("#rf-summary").innerHTML = `${rows.length} runs · ${rows.filter((r) => r.valid).length} completed · <b class="${sat ? "bad-t" : ""}">${sat}</b> with load-generator saturation (treat their boundary as a lower bound)`;
+      $("#rf-table").innerHTML = `<table class="t runs"><tr><th>Run</th><th>Type</th><th>Config</th><th>Measured constraint / boundary</th><th>p95@bound</th><th>Dur</th><th>Valid</th><th>Commit</th></tr>
+        ${rows.map((r) => `<tr><td><code>${esc(r.id || "–")}</code></td><td><span class="kind">${esc(r.kind)}</span></td>
+          <td class="tiny">${esc(fmtCfg(r.config || {}))}</td>
+          <td class="small">${r.constraint ? `<code>${esc(r.constraint)}</code>` : r.bound_last_ok != null ? `bound (${r.bound_last_ok}, ${r.bound_first_violation}]` : "–"}</td>
+          <td>${r.p95_at_bound_ms == null ? "–" : Math.round(r.p95_at_bound_ms) + " ms"}</td>
+          <td class="tiny">${r.duration_s ?? "–"}s</td>
+          <td>${r.generator_saturated ? '<span class="fz-chip warn" title="load generator saturated — boundary is a lower bound">caveat</span>' : r.valid ? '<span class="fz-chip ok">ok</span>' : '<span class="fz-chip">—</span>'}</td>
+          <td class="tiny"><code>${esc(r.git_commit || "–")}</code></td></tr>`).join("")}</table>`;
+    }
+    $("#rf-kind").addEventListener("change", render);
+    $("#rf-csv").addEventListener("click", () => {
+      const cols = ["id", "kind", "status", "git_commit", "duration_s", "bound_last_ok", "bound_first_violation", "p95_at_bound_ms", "generator_saturated", "constraint"];
+      const cfg = ["checkout_workers", "payment_latency_ms", "cache_enabled", "db_pool_size"];
+      const esc2 = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+      const head = [...cols, ...cfg.map((c) => "config_" + c)].join(",");
+      const f = $("#rf-kind").value;
+      const body = runs.filter((r) => !f || r.kind === f).map((r) => [...cols.map((c) => esc2(r[c])), ...cfg.map((c) => esc2((r.config || {})[c]))].join(",")).join("\n");
+      const blob = new Blob([head + "\n" + body], { type: "text/csv" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "scopex_runs.csv"; a.click();
+    });
+    render();
+  }
+
+  // ------------------------------------------------------------------ architecture & limitations
+  function archPage() {
+    const b = (x, y, w, t, sub, cls) => `<g class="arch-node ${cls || ""}"><rect x="${x}" y="${y}" width="${w}" height="46" rx="8"/><text x="${x + w / 2}" y="${y + 20}" text-anchor="middle" class="an-t">${t}</text><text x="${x + w / 2}" y="${y + 36}" text-anchor="middle" class="an-s">${sub}</text></g>`;
+    const C = (c) => `var(${c})`;
+    view.innerHTML = `
+      <section class="card"><h2>How the pieces fit together</h2>
+      <div class="arch-wrap"><svg viewBox="0 0 900 430" class="arch-svg" role="img" aria-label="Architecture diagram">
+        <defs><marker id="ah" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0 0 L7 3 L0 6 z" fill="${C('--ink-3')}"/></marker></defs>
+        ${b(20, 20, 150, "Website (browser)", ":5173 · React", "node-user")}
+        ${b(20, 120, 150, "Automated shoppers", "visible + load gen", "node-user")}
+        ${b(250, 70, 150, "SCOPE-X proxy", ":8000 · shield", "node-edge")}
+        ${b(470, 20, 140, "Backends ×3", ":8105-8107 Node", "node-app")}
+        ${b(470, 120, 140, "Myntra ×2", ":8205-8206", "node-app")}
+        ${b(700, 70, 150, "MongoDB", ":27017", "node-db")}
+        ${b(250, 180, 150, "Control plane", ":8090 knobs", "node-ctl")}
+        ${b(250, 250, 150, "Load generator", ":8092 bots", "node-ctl")}
+        ${b(470, 215, 140, "Prometheus", ":9091 scrape 5s", "node-obs")}
+        ${b(700, 215, 150, "Monitor", ":8093 SLO/bottleneck", "node-obs")}
+        ${b(470, 320, 380, "Constraint Lab (this dashboard)", ":8010 · Inject · Sweep · Z3/CEGIS · AI · Sites", "node-lab")}
+        <g class="arch-edge" stroke="${C('--ink-3')}" fill="none" marker-end="url(#ah)">
+          <path d="M170 50 H246"/><path d="M170 143 C210 143 215 100 246 95"/>
+          <path d="M400 95 C430 95 440 50 466 45"/><path d="M400 110 C430 110 440 140 466 140"/>
+          <path d="M610 45 C650 45 660 85 696 90"/><path d="M610 140 C650 140 665 100 696 95"/>
+          <path d="M325 180 V130"/>
+          <path d="M400 255 C430 255 440 60 466 55" stroke-dasharray="4 3"/>
+          <path d="M540 166 V120" stroke-dasharray="3 3"/><path d="M540 166 V120"/>
+          <path d="M610 240 H696"/><path d="M540 186 V166"/>
+          <path d="M660 320 C640 300 700 270 775 261"/>
+          <path d="M325 296 V226" stroke-dasharray="3 3"/>
+        </g>
+      </svg></div>
+      <div class="arch-legend tiny">
+        <span><i class="node-user"></i>user / traffic</span><span><i class="node-edge"></i>edge (proxy + shield)</span><span><i class="node-app"></i>app under test</span>
+        <span><i class="node-db"></i>data</span><span><i class="node-ctl"></i>control / load</span><span><i class="node-obs"></i>observability</span><span><i class="node-lab"></i>lab</span>
+      </div>
+      <p class="tiny muted">Solid arrows = request path; dashed = metrics scrape / knob control. The control plane injects faults and the load generator drives traffic; Prometheus scrapes every backend; the monitor turns that into SLO status and a bottleneck heuristic.</p>
+      </section>
+      <section class="card"><h2>What this proves — and what it doesn't</h2>
+      <table class="t"><tr><th>Claim</th><th>Evidence</th><th>Caveat</th></tr>
+        ${[["Constraints are real, not assumed", "Measured by boundary sweeps on the running app", "Single machine; load generator shares the host"],
+           ["The method needs fewer experiments", "Bayesian/active sampling vs full grid (L^F)", "Shown on this app's config space"],
+           ["Verification is grounded", "Z3 (verified in model) + testbed re-check (validated)", "“Verified in model” is under model assumptions, not a hardware proof"],
+           ["Generalises across apps", "Same hook monitors a 2nd site (Myntra)", "Fault/constraint learning wired for Flutterzon so far"],
+           ["Faults are honest", "Real delay/CPU/DB faults; payment is simulated and labelled", "CPU limit is a process-level quota, not a cgroup"],
+           ["Boundaries are statistically meaningful", "Repeats tracked; saturation flagged", "5 s scrape resolution; CIs are the next step"]].map((r) => `<tr><td>${esc(r[0])}</td><td class="small">${esc(r[1])}</td><td class="tiny muted">${esc(r[2])}</td></tr>`).join("")}
+      </table></section>`;
+  }
+
   // ------------------------------------------------------------------ router
-  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage], ai: ["ai", aiPage], sites: ["sites", sitesPage], math: ["math", mathPage] };
+  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage], ai: ["ai", aiPage], sites: ["sites", sitesPage], math: ["math", mathPage], story: ["story", storyPage], results: ["results", resultsPage], arch: ["arch", archPage] };
   async function route() {
     const parts = (location.hash || "#/").slice(1).split("?")[0].split("/").filter(Boolean);
     const [page, render] = ROUTES[parts[0] || ""] || [null, null];

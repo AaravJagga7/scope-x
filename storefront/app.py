@@ -671,6 +671,69 @@ async def lab_math() -> dict[str, Any]:
     }
 
 
+@app.post("/api/lab/cegis/run")
+async def lab_cegis_run(body: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Run the CEGIS/Z3 verification loop live. Z3 proposes counterexamples and each is
+    evaluated on the model simulation (labelled "verified in model"). Fast and self-contained."""
+    budget = max(1, min(8, int((body or {}).get("budget", 5))))
+
+    def run() -> dict[str, Any]:
+        from scopex.discovery.verification import VerificationLoop
+        return VerificationLoop(budget=budget).run().to_dict()
+
+    try:
+        return await run_in_threadpool(run)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(500, f"CEGIS run failed: {exc}") from exc
+
+
+@app.get("/api/lab/runs")
+async def lab_runs(limit: int = 400) -> dict[str, Any]:
+    """Every saved experiment run as a reproducibility/validity row (config, bound, p95,
+    load-generator saturation, git commit). Read straight from data/experiments on disk."""
+    exp_dir = REPO_DIR / "data" / "experiments"
+
+    def build() -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        files = sorted(exp_dir.glob("*.json"), key=lambda f: f.stat().st_mtime, reverse=True)
+        for f in files:
+            if f.name.startswith("config_apply_"):
+                continue
+            try:
+                d = json.loads(f.read_text())
+            except (OSError, ValueError):
+                continue
+            if not isinstance(d, dict) or "experiment" not in d:
+                continue
+            res = d.get("result") or {}
+            ob = res.get("observed_bound") or {}
+            steps = d.get("steps") or []
+            cfg = d.get("testbed_config") or {}
+            saturated = any(st.get("client_saturated") for st in steps)
+            p95 = None
+            for st in steps:
+                v = st.get("checkout_p95_ms")
+                if v is not None and st.get("meets_slo"):
+                    p95 = v
+            rows.append({
+                "id": d.get("test_id"), "kind": d.get("experiment"), "status": d.get("status"),
+                "label": d.get("label"), "finished_at": d.get("finished_at"),
+                "git_commit": (d.get("git_commit") or "")[:8],
+                "duration_s": round((d.get("finished_at") or 0) - (d.get("started_at") or 0), 1) or None,
+                "config": {k: cfg.get(k) for k in ("checkout_workers", "payment_latency_ms", "cache_enabled", "db_pool_size")},
+                "bound_last_ok": ob.get("last_rps_meeting_slo"), "bound_first_violation": ob.get("first_rps_violating_slo"),
+                "constraint": ob.get("constraint") or res.get("aborted") or ("meets SLO" if res.get("meets_slo") else None),
+                "p95_at_bound_ms": round(p95, 1) if p95 is not None else None,
+                "steps": len(steps), "generator_saturated": saturated,
+                "valid": d.get("status") == "done",
+            })
+            if len(rows) >= limit:
+                break
+        return rows
+
+    return {"runs": await run_in_threadpool(build)}
+
+
 @app.post("/api/lab/whatif")
 async def lab_whatif(body: dict[str, Any]) -> dict[str, Any]:
     return await run_in_threadpool(what_if, WhatIfConfig.from_dict(body), slo)

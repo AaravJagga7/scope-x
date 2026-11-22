@@ -86,3 +86,5 @@ data/livelab/prometheus/
 .flutterzon_pids.json
 .myntra_pids.json
 .myntra_*.log
+data/livelab/
+.livelab/

@@ -4,7 +4,7 @@ PYTHON := $(shell if [ -f $(VENV)/bin/python ]; then echo $(VENV)/bin/python; el
 RUFF := $(shell if [ -f $(VENV)/bin/ruff ]; then echo $(VENV)/bin/ruff; else echo ruff; fi)
 PYTEST := $(shell if [ -f $(VENV)/bin/pytest ]; then echo $(VENV)/bin/pytest; else echo pytest; fi)
 
-.PHONY: all up down test lint e2e setup clean store reset-data scale status livelab-control livelab-load livelab-load-cleanup livelab-prometheus livelab-monitor livelab-up livelab-down livelab-restart livelab-status shoppers shoppers-stop myntra-up myntra-down
+.PHONY: all up down test lint e2e setup clean store reset-data scale status livelab-control livelab-load livelab-load-cleanup livelab-prometheus livelab-monitor grafana livelab-up livelab-down livelab-restart livelab-status shoppers shoppers-stop myntra-up myntra-down
 
 all: lint test
 
@@ -58,6 +58,14 @@ livelab-prometheus:
 # Live Lab monitor (Task F6) on :8093: /api/snapshot, /api/history, /stream (SSE).
 livelab-monitor:
 	@$(PYTHON) -m livelab.monitor --port $${MONITOR_PORT:-8093}
+
+# Grafana (brew install grafana) on :3001, pre-provisioned with the SCOPE-X Prometheus
+# datasource and the two-site dashboard. Login admin / admin, then pick the service.
+grafana:
+	@mkdir -p .livelab/grafana
+	@GF_PATHS_PROVISIONING=$(PWD)/infra/grafana/local/provisioning GF_PATHS_DATA=$(PWD)/.livelab/grafana \
+	 GF_SERVER_HTTP_PORT=$${GRAFANA_PORT:-3001} GF_LOG_LEVEL=error \
+	 grafana server --homepath "$$(brew --prefix grafana)/share/grafana"
 
 # Myntra clone — second monitored website (scripts/myntra_runner.py).
 myntra-up:
