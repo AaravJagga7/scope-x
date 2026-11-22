@@ -647,6 +647,30 @@ async def lab_repository() -> dict[str, Any]:
     return await run_in_threadpool(real_repository.build)
 
 
+@app.get("/api/lab/math")
+async def lab_math() -> dict[str, Any]:
+    """Live artifacts behind the project's maths: the CEGIS/Z3 verification run and the
+    learned + measured constraints, read from the real run data on disk."""
+    data_dir = REPO_DIR / "data"
+
+    def rd(name: str) -> Any:
+        try:
+            return json.loads((data_dir / name).read_text())
+        except (OSError, ValueError):
+            return None
+
+    repo = await run_in_threadpool(real_repository.build)
+    observed = [c for c in (repo.get("constraints") or []) if not c.get("is_baseline") and c.get("constraint")]
+    return {
+        "label": repo.get("label"),
+        "cegis": rd("verification_summary.json"),
+        "learned": (repo.get("learned") or {}).get("rules") or [],
+        "learned_region": (repo.get("learned") or {}).get("region"),
+        "observed_constraints": observed[:8],
+        "baseline_config": repo.get("baseline_config"),
+    }
+
+
 @app.post("/api/lab/whatif")
 async def lab_whatif(body: dict[str, Any]) -> dict[str, Any]:
     return await run_in_threadpool(what_if, WhatIfConfig.from_dict(body), slo)

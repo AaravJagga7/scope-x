@@ -284,3 +284,17 @@ input[type="range"] { width: 100%; accent-color: var(--ink); }
 .ai-body { font-size: 15px; line-height: 1.6; }
 .ai-body p { margin: 0 0 10px; }
 .ai-ctx { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 11px; }
+/* How it works (maths) page */
+.math-sec { margin-bottom: 0; }
+.math-lead { font-size: 15px; line-height: 1.6; }
+.math-sec p { line-height: 1.6; }
+.math-sec .eq { background: var(--surface-2); border-left: 3px solid var(--s1); padding: 9px 13px; margin: 10px 0; font-family: "Cambria Math", ui-serif, monospace; font-size: 14px; overflow-x: auto; border-radius: 0 8px 8px 0; }
+.math-flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--ink-2); margin: 6px 0; }
+.math-flow span { background: var(--surface-2); border-radius: 999px; padding: 4px 11px; }
+.math-flow .math-flow-end { background: color-mix(in srgb, var(--good) 16%, var(--surface)); color: var(--good); font-weight: 600; }
+.math-steps { margin: 6px 0 6px 18px; line-height: 1.7; }
+.math-steps li { margin: 3px 0; }
+.math-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+.math-constraint { background: var(--surface-2); border-radius: 8px; padding: 8px 12px; margin: 6px 0; font-size: 13px; overflow-x: auto; }
+.math-constraint.ok { background: color-mix(in srgb, var(--good) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--good) 30%, var(--border)); }
+.math-sec .fz-chip.muted { color: var(--ink-3); }

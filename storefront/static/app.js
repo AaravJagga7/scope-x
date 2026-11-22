@@ -62,6 +62,7 @@
     inject: '<path d="m18 2 4 4M17 7l3-3M19 9 9 19l-4 1 1-4L16 6l3 3ZM14 8l2 2M11 11l2 2"/>',
     ai: '<path d="M12 3a4 4 0 0 1 4 4c1.7.4 3 1.9 3 3.7 0 1-.4 1.9-1 2.6M12 3a4 4 0 0 0-4 4c-1.7.4-3 1.9-3 3.7 0 2.1 1.7 3.8 3.8 3.8M12 3v18M8 21h8"/>',
     sites: '<rect x="2" y="4" width="20" height="7" rx="2"/><rect x="2" y="13" width="20" height="7" rx="2"/><path d="M6 7.5h.01M6 16.5h.01"/>',
+    math: '<path d="M4 4h16M9 4l-3 16M15 4l3 16M4 11h16M3 18h7"/>',
   };
   const icon = (name, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
   const PAGES = [
@@ -73,6 +74,7 @@
     { id: "inject", hash: "#/inject", label: "Inject", title: "Inject: play with the Flutterzon website", sub: "Inject delays, errors, outages, slow databases, limits and load into the live Flutterzon website and watch it respond. Real requests, real measurements; every change is logged and faults switch themselves off." },
     { id: "ai", hash: "#/ai", label: "AI summary", title: "AI diagnosis", sub: "Ask an AI to read the live metrics and explain, in plain English, what is going wrong right now and what to change." },
     { id: "sites", hash: "#/sites", label: "Monitored sites", title: "Monitored websites", sub: "Server-side monitoring (from Prometheus via the monitor) for every website: the Amazon clone (Flutterzon) and the Myntra clone. Switch sites to compare." },
+    { id: "math", hash: "#/math", label: "How it works", title: "The maths behind SCOPE-X", sub: "Z3 (SMT), the CEGIS verification loop, constraint learning, Bayesian search and boundary bisection — each explained, with this project's real learned constraints and verification run shown live." },
   ];
 
   function initShell() {
@@ -1573,8 +1575,113 @@ ${F("11 · Symbols", `
       : `<div class="empty">No instances.</div>`;
   }
 
+  // ------------------------------------------------------------------ how it works (the maths)
+  function mathPage() {
+    const eq = (x) => `<div class="eq">${x}</div>`;
+    const sec = (t, body) => `<section class="card math-sec"><h2>${t}</h2>${body}</section>`;
+    const vpill = (v) => { const low = (v || "").toLowerCase();
+      const c = low.includes("testbed") ? "ok" : low.includes("model") ? "warn" : low.includes("never") ? "muted" : "";
+      return `<span class="fz-chip ${c}">${esc(v || "candidate")}</span>`; };
+    view.innerHTML = `
+      ${sec("The idea in one line", `
+        <p class="math-lead">Find the <b>operational constraints</b> of a web system — the rules like “above 500 req/s with the cache off, the SLO breaks” — and <b>re-check them with far fewer experiments</b> after the infrastructure changes. The maths below is how a constraint goes from a guess to something <b>proven in a model</b> and then <b>validated on the real testbed</b>.</p>
+        <div class="math-flow"><span>sample runs</span>→<span>learn a rule</span>→<span>Z3 tries to break it (CEGIS)</span>→<span>test the counterexample for real</span>→<span>refine</span>→<span class="math-flow-end">verified + validated</span></div>`)}
+
+      ${sec("1 · SMT and Z3 — a solver that reasons about every configuration at once", `
+        <p>An <b>SMT solver</b> (Satisfiability Modulo Theories) decides whether a logical formula can be true, over theories like real numbers and integers — not by trying values, but by proving it. We use <b>Z3</b>. The configuration space becomes variables with domains:</p>
+        ${eq("target_rps ∈ [0, 800], checkout_replicas ∈ {1..8}, db_pool_size ∈ {2..100}, cache_enabled ∈ {0,1}")}
+        <p>Given a candidate constraint <code>C</code> (what we believe is safe) and a model <code>V</code> of “SLO is violated”, we ask Z3 one question:</p>
+        ${eq("∃ config.  C(config)  ∧  V(config)   — i.e. a config C allows but that still violates the SLO?")}
+        <p><b>SAT</b> → Z3 returns such a config: a <b>counterexample</b>, proof that <code>C</code> is too loose. <b>UNSAT</b> → no such config exists; <code>C</code> is sound <i>within the model</i>.</p>`)}
+
+      ${sec("2 · CEGIS — counterexample-guided refinement", `
+        <p>A model can be wrong, so we never trust Z3 alone. <b>CEGIS</b> (Counterexample-Guided Inductive Synthesis) loops between the solver and the <i>real</i> testbed:</p>
+        <ol class="math-steps">
+          <li>Start from a candidate constraint <code>C</code>.</li>
+          <li>Ask <b>Z3</b> for a counterexample: a config <code>C</code> allows but the SLO-violation model flags.</li>
+          <li><b>UNSAT?</b> → no counterexample exists → <b>verified in the model</b>, stop.</li>
+          <li><b>SAT?</b> → deploy that exact config on the <b>real microservices</b> and measure.</li>
+          <li>If it really violates, add a clause excluding it: <code>C ← C ∧ clause</code>, and loop.</li>
+        </ol>
+        <p>The result is both a <b>symbolic proof</b> (Z3 finds no more counterexamples) and <b>empirical grounding</b> (every refinement came from a real measured violation).</p>
+        <div id="math-cegis"><div class="muted small">Loading the real verification run…</div></div>`)}
+
+      ${sec("3 · Learning the constraint from data", `
+        <p>Before Z3 can check a rule, we have to <i>propose</i> one. From sampled runs — each a config labelled SLO-ok or SLO-violated — we learn a short, readable rule two ways:</p>
+        <ul><li><b>Decision tree</b>: axis-aligned thresholds, e.g. <code>target_rps &gt; 487 and cache_enabled ≤ 0.5</code>.</li>
+        <li><b>Sparse (L1 / Lasso) regression</b>: a weighted sum with most weights driven to zero, so only the few factors that matter remain.</li></ul>
+        <p>Each rule is scored, and — the honest part — scored twice: on held-out samples (<b>in model</b>) and by re-measuring on the testbed (<b>on testbed</b>):</p>
+        ${eq("precision = TP / (TP + FP),   recall = TP / (TP + FN),   support = fraction of runs the rule fires on")}
+        <div id="math-learned"><div class="muted small">Loading the learned rules…</div></div>`)}
+
+      ${sec("4 · Finding the boundary — stepping and bisection", `
+        <p>For a fixed config, the <b>SLO bound</b> is the highest offered load that still meets the SLO. We step load up and bisect the gap between the last level that met the SLO and the first that broke it:</p>
+        ${eq("bound ∈ (last_rps_meeting_slo,  first_rps_violating_slo]")}
+        <p>These measured boundaries are the raw constraints the learner and Z3 then generalise. The ones measured on this testbed:</p>
+        <div id="math-observed"><div class="muted small">Loading measured boundaries…</div></div>`)}
+
+      ${sec("5 · Fewer experiments — Bayesian search", `
+        <p>A full grid over F factors at L levels each costs:</p>
+        ${eq("runs = L^F     e.g. 4^5 = 1024 experiments — and you'd repeat them after every infra change")}
+        <p>Instead we fit a <b>Gaussian-process surrogate</b> of the boundary over the config space and choose the next config with an <b>acquisition function</b> — sampling where the model is most uncertain or most likely to move the boundary. Active sampling finds the same boundaries in a fraction of the runs. That reduction <i>is</i> the project's core claim: re-discovering constraints after an infrastructure change without re-running the whole grid.</p>`)}
+
+      ${sec("The three honesty labels", `
+        <div class="math-flow"><span class="fz-chip">candidate</span> → <span class="fz-chip warn">verified in model (Z3 UNSAT)</span> → <span class="fz-chip ok">validated on testbed</span></div>
+        <p class="tiny muted" style="margin-top:8px">“Verified in model” is a proof under the model's assumptions — not a guarantee on real hardware. A rule is only trusted once a real run agrees. “Disappeared” always means “not observed in the tested region”, reported with the region and the closest point tested.</p>
+        <p class="tiny muted">A fuller write-up with the queueing, retry, cache and recovery maths is on the <a href="#/live">Live tests</a> page → “Generate report”.</p>`)}
+      `;
+    loadMath(vpill);
+  }
+  async function loadMath(vpill) {
+    let d;
+    try { d = await api("/api/lab/math"); } catch (e) {
+      ["math-cegis", "math-learned", "math-observed"].forEach((id) => { if ($("#" + id)) $("#" + id).innerHTML = `<div class="notice bad">${esc(e.message)}</div>`; });
+      return;
+    }
+    // CEGIS run
+    const c = d.cegis;
+    if ($("#math-cegis")) {
+      if (!c || !c.history) $("#math-cegis").innerHTML = `<div class="muted small">No verification run on record yet.</div>`;
+      else {
+        const H = c.history;
+        $("#math-cegis").innerHTML = `
+          <div class="math-grid3">
+            <div class="kpi"><div class="v">${c.iterations_run ?? H.length}</div><div class="k">Z3 iterations</div></div>
+            <div class="kpi"><div class="v">${c.total_real_experiments ?? "–"}</div><div class="k">real testbed checks</div></div>
+            <div class="kpi"><div class="v" style="color:var(${c.is_verified_in_model ? "--good" : "--warn"})">${c.is_verified_in_model ? "yes" : "no"}</div><div class="k">verified in model</div></div>
+          </div>
+          <div class="math-constraint"><b>Started from:</b> <code>${esc(c.initial_constraint_str)}</code></div>
+          <div class="math-constraint ok"><b>Z3-verified after refinement:</b> <code>${esc(c.final_constraint_str)}</code></div>
+          <table class="t" style="margin-top:10px"><tr><th>#</th><th>Z3 result</th><th>Counterexample Z3 proposed</th><th>Real testbed</th><th>Refinement added</th></tr>
+          ${H.map((h) => `<tr><td>${h.iteration}</td>
+            <td>${h.model_verification_status === "COUNTEREXAMPLE_FOUND" ? '<span class="fz-chip warn">counterexample (SAT)</span>' : '<span class="fz-chip ok">no counterexample (UNSAT)</span>'}</td>
+            <td class="tiny">${h.counterexample_config ? esc(Object.entries(h.counterexample_config).map(([k, v]) => `${k}=${v}`).join(", ")) : "–"}</td>
+            <td class="tiny">${h.real_metrics ? `p95 ${Math.round(h.real_metrics.p95_latency_ms)} ms · err ${h.real_metrics.error_rate_pct}% · ${h.real_slo_violated ? '<b class="bad-t">SLO violated ✓</b>' : "ok"}` : "–"}</td>
+            <td class="tiny"><code>${esc(h.refinement_clause || "—")}</code></td></tr>`).join("")}</table>
+          <p class="tiny muted" style="margin-top:6px">Each row: Z3 proposed a config its current rule wrongly allowed, that config was run for real, it genuinely broke the SLO, and the rule was tightened. When Z3 finally returns UNSAT, the constraint is verified in the model.</p>`;
+      }
+    }
+    // Learned rules
+    if ($("#math-learned")) {
+      const L = d.learned || [];
+      $("#math-learned").innerHTML = L.length ? `<table class="t"><tr><th>Rule</th><th>Method</th><th>In model (P / R)</th><th>On testbed (P / R)</th><th>Verdict</th></tr>
+        ${L.map((r) => { const t = r.testbed || {}, mo = r.model || {};
+          const pr = (o) => o && o.precision != null ? `${(o.precision * 100).toFixed(0)}% / ${(o.recall * 100).toFixed(0)}%` : (o && o.recall != null ? `– / ${(o.recall * 100).toFixed(0)}%` : "–");
+          return `<tr><td><code>${esc(r.rule)}</code></td><td class="tiny">${esc((r.method || "").replace("_", " "))}</td><td>${pr(mo)}</td><td>${pr(t)}</td><td>${vpill(r.verdict)}</td></tr>`; }).join("")}</table>
+        ${d.learned_region ? `<p class="tiny muted">Tested region: <code>${esc(JSON.stringify(d.learned_region))}</code></p>` : ""}` : `<div class="muted small">No learned rules on record.</div>`;
+    }
+    // Observed boundaries
+    if ($("#math-observed")) {
+      const O = d.observed_constraints || [];
+      $("#math-observed").innerHTML = O.length ? `<table class="t"><tr><th>Config</th><th>Measured constraint</th><th>bound</th><th>stable?</th></tr>
+        ${O.map((o) => { const cf = o.config || {};
+          const cfg = `checkout×${cf.checkout_workers ?? "–"} · pay ${cf.payment_latency_ms ?? "–"}ms · cache ${cf.cache_enabled ? "on" : "off"} · pool ${cf.db_pool_size ?? "–"}`;
+          return `<tr><td class="tiny">${esc(cfg)}</td><td><code>${esc(o.constraint)}</code></td><td class="tiny">(${o.last_rps_meeting_slo ?? "?"}, ${o.first_rps_violating_slo ?? "?"}]</td><td>${o.stable ? '<span class="fz-chip ok">stable</span>' : '<span class="fz-chip warn">varies</span>'}</td></tr>`; }).join("")}</table>` : `<div class="muted small">No measured boundaries yet — run a boundary sweep on Live tests.</div>`;
+    }
+  }
+
   // ------------------------------------------------------------------ router
-  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage], ai: ["ai", aiPage], sites: ["sites", sitesPage] };
+  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage], ai: ["ai", aiPage], sites: ["sites", sitesPage], math: ["math", mathPage] };
   async function route() {
     const parts = (location.hash || "#/").slice(1).split("?")[0].split("/").filter(Boolean);
     const [page, render] = ROUTES[parts[0] || ""] || [null, null];
