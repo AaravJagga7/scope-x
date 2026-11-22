@@ -36,6 +36,7 @@ BASE = Path(__file__).resolve().parent.parent
 LOGS = BASE / ".livelab" / "logs"
 PY = str(BASE / ".venv" / "bin" / "python") if (BASE / ".venv" / "bin" / "python").exists() else sys.executable
 RUNNER = BASE / "scripts" / "flutterzon_runner.py"
+MYNTRA_RUNNER = BASE / "scripts" / "myntra_runner.py"
 WEB_DIR = BASE / "amazon-clone" / "flutterzon-web"
 
 
@@ -54,6 +55,8 @@ class Service:
 SERVICES = [
     Service("flutterzon", 8000, "/health", [], ("livelab/proxy.py",), "http://127.0.0.1:8000/health",
             "proxy + backends (runner)", 90.0),
+    Service("myntra", 8205, "/health", [], ("MyntraClone/backend/services.js",), "http://127.0.0.1:8205/metrics",
+            "2nd monitored website (Myntra, runner)", 90.0),
     Service("control", 8090, "/control/health", [PY, "-m", "livelab.control", "--port", "8090"],
             ("livelab.control",), "http://127.0.0.1:8090/docs", "constraints + event log"),
     Service("load", 8092, "/load/health", [PY, "-m", "livelab.load", "--port", "8092"],
@@ -151,6 +154,12 @@ def start(svc: Service, replicas: int) -> str:
             return f"FAILED (runner {sub} exited {res.returncode}; see {LOGS / 'flutterzon.log'})"
         return ("started (existing data kept)" if sub == "scale" else "started (database was empty: seeded)") \
             if wait_healthy(svc) else "FAILED health check"
+    if svc.name == "myntra":
+        res = subprocess.run([PY, str(MYNTRA_RUNNER), "up", "--replicas", "2"], cwd=BASE, stdout=log,
+                             stderr=subprocess.STDOUT, timeout=180)
+        if res.returncode != 0:
+            return f"FAILED (myntra runner exited {res.returncode}; see {LOGS / 'myntra.log'})"
+        return "started" if wait_healthy(svc) else "FAILED health check"
     if svc.name == "prometheus":
         if not shutil.which("prometheus"):
             return "SKIPPED (prometheus not installed: brew install prometheus)"
@@ -165,6 +174,11 @@ def start(svc: Service, replicas: int) -> str:
 
 
 def stop(svc: Service) -> str:
+    if svc.name == "myntra":
+        if not port_open(8205):
+            return "not running"
+        subprocess.run([PY, str(MYNTRA_RUNNER), "down"], cwd=BASE, capture_output=True, timeout=60)
+        return "stopped"
     if svc.name == "flutterzon":
         if not port_open(8000):
             return "not running"

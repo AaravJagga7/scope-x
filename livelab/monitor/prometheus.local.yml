@@ -20,6 +20,16 @@ scrape_configs:
         replacement: local-testbed
 
   # The Constraint Lab's own Python services (storefront testbed), for side-by-side comparison.
+  # Second monitored website: the Myntra clone (scripts/myntra_runner.py).
+  - job_name: myntra-backend-local
+    metrics_path: /metrics
+    file_sd_configs:
+      - files: ["../../.livelab/prom_targets/myntra.json"]
+        refresh_interval: 5s
+    relabel_configs:
+      - target_label: deployment
+        replacement: local-testbed
+
   - job_name: scopex-lab-services
     metrics_path: /metrics
     static_configs:

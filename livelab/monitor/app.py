@@ -87,14 +87,16 @@ def create_app(prom: core.Prom | None = None, sync_targets: bool = True) -> Fast
                                       "achieved_rps", "error_pct", "elapsed_s", "remaining_s")} | {
             "generator_saturated": g.get("saturated"), "generator_reasons": g.get("reasons")}
 
-    async def current(max_age: float = 1.0) -> dict[str, Any]:
-        """One Prometheus round per max_age, shared by every caller (SSE clients + polling)."""
+    async def current(max_age: float = 1.0, service: str = core.DEFAULT_SERVICE) -> dict[str, Any]:
+        """One Prometheus round per (service, max_age), shared by every caller (SSE + polling)."""
+        cache = state.setdefault("cache_by", {})
         async with state["lock"]:
-            if state["cache"] is None or time.time() - state["cache_at"] > max_age:
-                snap, load = await asyncio.gather(core.snapshot(state["prom"], state["slo"]), load_summary())
-                snap["load_generator"] = load
-                state["cache"], state["cache_at"] = snap, time.time()
-            return state["cache"]
+            ent = cache.get(service)
+            if ent is None or time.time() - ent[1] > max_age:
+                snap, load = await asyncio.gather(core.snapshot(state["prom"], state["slo"], service=service), load_summary())
+                snap["load_generator"] = load  # the load generator currently drives Flutterzon only
+                cache[service] = (snap, time.time())
+            return cache[service][0]
 
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
@@ -105,14 +107,22 @@ def create_app(prom: core.Prom | None = None, sync_targets: bool = True) -> Fast
             ok, err = False, str(e)
         return {"status": "ok", "prometheus_ok": ok, "prometheus_error": err, "prometheus_url": state["prom"].url}
 
+    @app.get("/api/services")
+    def services() -> dict[str, Any]:
+        return {"services": [{"id": k, **v} for k, v in core.SERVICES.items()], "default": core.DEFAULT_SERVICE}
+
+    def _svc(service: str) -> str:
+        return service if service in core.SERVICES else core.DEFAULT_SERVICE
+
     @app.get("/api/snapshot")
-    async def snapshot() -> dict[str, Any]:
-        return await current()
+    async def snapshot(service: str = Query(core.DEFAULT_SERVICE)) -> dict[str, Any]:
+        return await current(service=_svc(service))
 
     @app.get("/api/history")
-    async def history(window: str = Query("5m"), rate_window: str = Query("30s", pattern=r"^\d{1,4}[smh]$")) -> dict[str, Any]:
+    async def history(window: str = Query("5m"), rate_window: str = Query("30s", pattern=r"^\d{1,4}[smh]$"),
+                      service: str = Query(core.DEFAULT_SERVICE)) -> dict[str, Any]:
         try:
-            return await core.history(state["prom"], window, rate_window)
+            return await core.history(state["prom"], window, rate_window, service=_svc(service))
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
 
@@ -130,15 +140,17 @@ def create_app(prom: core.Prom | None = None, sync_targets: bool = True) -> Fast
             new.validate()
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
-        state["slo"], state["cache"] = new, None
+        state["slo"] = new
+        state["cache_by"] = {}
         return asdict(new)
 
     @app.get("/stream")
-    async def stream(request: Request) -> StreamingResponse:
+    async def stream(request: Request, service: str = Query(core.DEFAULT_SERVICE)) -> StreamingResponse:
+        svc = _svc(service)
         async def gen() -> AsyncIterator[str]:
             yield "retry: 3000\n\n"
             while not await request.is_disconnected():
-                snap = await current(max_age=STREAM_INTERVAL_S * 0.8)
+                snap = await current(max_age=STREAM_INTERVAL_S * 0.8, service=svc)
                 yield f"event: snapshot\ndata: {json.dumps(snap, separators=(',', ':'))}\n\n"
                 await asyncio.sleep(STREAM_INTERVAL_S)
         return StreamingResponse(gen(), media_type="text/event-stream",

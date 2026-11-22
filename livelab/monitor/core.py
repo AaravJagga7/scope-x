@@ -25,6 +25,18 @@ from livelab.control.params import FEATURE_ROUTES, feature_of
 PROM_URL = os.getenv("SCOPEX_PROM_URL", "http://127.0.0.1:9091").rstrip("/")
 JOB = os.getenv("SCOPEX_PROM_JOB_RE", "flutterzon-backend.*")
 SEL = f'job=~"{JOB}"'
+
+#: Monitored websites -> Prometheus job regex + display label. "flutterzon" is the Amazon clone.
+SERVICES: dict[str, dict[str, str]] = {
+    "flutterzon": {"job": "flutterzon-backend.*", "label": "Flutterzon (Amazon clone)"},
+    "myntra": {"job": "myntra-backend.*", "label": "Myntra clone"},
+}
+DEFAULT_SERVICE = "flutterzon"
+
+
+def service_sel(service: str) -> str:
+    job = SERVICES.get(service, SERVICES[DEFAULT_SERVICE])["job"]
+    return f'job=~"{job}"'
 SCRAPE_INTERVAL_S = 5.0
 STALE_AFTER_S = 3 * SCRAPE_INTERVAL_S
 GROUPS = (*FEATURE_ROUTES.keys(), "admin", "other")
@@ -165,9 +177,10 @@ STATUS_RANK = {"no data": -1, "idle": 0, "ok": 1, "warning": 2, "violated": 3}
 
 
 # ── snapshot ─────────────────────────────────────────────────────────────────
-async def snapshot(prom: Prom, slo: SLO, window: str = "15s") -> dict[str, Any]:
+async def snapshot(prom: Prom, slo: SLO, window: str = "15s", service: str = DEFAULT_SERVICE) -> dict[str, Any]:
     now = time.time()
     W = window
+    SEL = service_sel(service)
     q = {
         "route_buckets": f"sum by (route, le) (rate(http_request_duration_seconds_bucket{{{SEL}}}[{W}]))",
         "inst_buckets": f"sum by (instance, le) (rate(http_request_duration_seconds_bucket{{{SEL}}}[{W}]))",
@@ -305,7 +318,7 @@ async def snapshot(prom: Prom, slo: SLO, window: str = "15s") -> dict[str, Any]:
     top_db = sorted(({"op": k, "p95_ms": _ms(hist_quantile(0.95, b)), "ops_per_s": _r(b.get(math.inf))}
                      for k, b in db_ops.items() if b.get(math.inf, 0) > 0), key=lambda x: -(x["ops_per_s"] or 0))[:8]
     return {
-        "ts": now, "window": W, "prometheus": {"ok": True, "url": prom.url}, "slo": asdict(slo),
+        "ts": now, "window": W, "service": service, "prometheus": {"ok": True, "url": prom.url}, "slo": asdict(slo),
         "overall": overall, "groups": groups, "routes": routes, "instances": instances, "db_ops": top_db,
         "active_knobs": knobs,
         "bottleneck": bottleneck(instances, overall, groups, knobs, cache_total, tot_rps),
@@ -421,8 +434,9 @@ def parse_window(w: str) -> float:
     return v
 
 
-async def history(prom: Prom, window: str = "5m", rate_window: str = "30s") -> dict[str, Any]:
+async def history(prom: Prom, window: str = "5m", rate_window: str = "30s", service: str = DEFAULT_SERVICE) -> dict[str, Any]:
     span = parse_window(window)
+    SEL = service_sel(service)
     end = time.time()
     step = max(2.0, round(span / 240))
     start = end - span

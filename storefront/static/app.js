@@ -61,6 +61,7 @@
     plus: '<path d="M12 5v14M5 12h14"/>',
     inject: '<path d="m18 2 4 4M17 7l3-3M19 9 9 19l-4 1 1-4L16 6l3 3ZM14 8l2 2M11 11l2 2"/>',
     ai: '<path d="M12 3a4 4 0 0 1 4 4c1.7.4 3 1.9 3 3.7 0 1-.4 1.9-1 2.6M12 3a4 4 0 0 0-4 4c-1.7.4-3 1.9-3 3.7 0 2.1 1.7 3.8 3.8 3.8M12 3v18M8 21h8"/>',
+    sites: '<rect x="2" y="4" width="20" height="7" rx="2"/><rect x="2" y="13" width="20" height="7" rx="2"/><path d="M6 7.5h.01M6 16.5h.01"/>',
   };
   const icon = (name, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
   const PAGES = [
@@ -71,6 +72,7 @@
     { id: "repo", hash: "#/repo", label: "Repository", title: "Constraint repository", sub: "Constraints measured on the real testbed, how they move when a setting changes, and how the model-learned rules hold up on real data." },
     { id: "inject", hash: "#/inject", label: "Inject", title: "Inject: play with the Flutterzon website", sub: "Inject delays, errors, outages, slow databases, limits and load into the live Flutterzon website and watch it respond. Real requests, real measurements; every change is logged and faults switch themselves off." },
     { id: "ai", hash: "#/ai", label: "AI summary", title: "AI diagnosis", sub: "Ask an AI to read the live metrics and explain, in plain English, what is going wrong right now and what to change." },
+    { id: "sites", hash: "#/sites", label: "Monitored sites", title: "Monitored websites", sub: "Server-side monitoring (from Prometheus via the monitor) for every website: the Amazon clone (Flutterzon) and the Myntra clone. Switch sites to compare." },
   ];
 
   function initShell() {
@@ -1517,8 +1519,62 @@ ${F("11 · Symbols", `
     run();
   }
 
+  // ------------------------------------------------------------------ monitored sites
+  const MONITOR = "http://127.0.0.1:8093";
+  async function sitesPage() {
+    let services = [];
+    try { services = (await (await fetch(MONITOR + "/api/services")).json()).services || []; }
+    catch { view.innerHTML = `<section class="card"><h2>Monitored websites</h2><div class="notice bad">Monitor is not reachable at ${esc(MONITOR)}. Start the stack with <code>make livelab-up</code>.</div></section>`; return; }
+    const urlSite = (location.hash.split("?")[1] || "").match(/site=([^&]+)/);
+    const saved = (urlSite && decodeURIComponent(urlSite[1])) || (() => { try { return localStorage.getItem("scopex_site") || services[0]?.id; } catch { return services[0]?.id; } })();
+    view.innerHTML = `
+      <section class="card">
+        <div class="card-head"><div><h2>Monitored websites <span class="label-chip live">live</span></h2><div class="muted small">Measured server-side by Prometheus (every 5 s). SLO status, per-route and per-instance latency, DB and the bottleneck heuristic — the same view for each site.</div></div>
+          <div class="field" style="min-width:220px"><label>Site</label><select id="site-sel">${services.map((x) => `<option value="${esc(x.id)}"${x.id === saved ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select></div></div>
+        <div id="site-kpis" class="kpis"></div>
+        <div id="site-bn" class="tiny" style="margin:6px 0 2px"></div>
+      </section>
+      <div class="ov-grid">
+        <section class="card"><div class="card-head"><h2>Routes</h2></div><div id="site-routes" class="scroll-x"></div></section>
+        <section class="card"><div class="card-head"><h2>Instances</h2></div><div id="site-inst"></div></section>
+      </div>`;
+    $("#site-sel").addEventListener("change", (e) => { try { localStorage.setItem("scopex_site", e.target.value); } catch {} refreshSite(); });
+    await refreshSite();
+    every(refreshSite, 2500);
+  }
+  async function refreshSite() {
+    const sel = $("#site-sel"); if (!sel) return;
+    const svc = sel.value;
+    let s;
+    try { s = await (await fetch(`${MONITOR}/api/snapshot?service=${encodeURIComponent(svc)}`)).json(); }
+    catch { if ($("#site-kpis")) $("#site-kpis").innerHTML = `<div class="notice bad">Monitor unreachable.</div>`; return; }
+    if (!$("#site-kpis")) return;
+    if (!s.prometheus || !s.prometheus.ok) {
+      $("#site-kpis").innerHTML = `<div class="notice bad">No data: ${esc((s.overall && s.overall.reason) || "Prometheus unavailable")}.</div>`;
+      $("#site-routes").innerHTML = ""; $("#site-inst").innerHTML = ""; $("#site-bn").innerHTML = ""; return;
+    }
+    const o = s.overall || {}, ms = (v) => v == null ? "–" : (v >= 1000 ? (v / 1000).toFixed(2) + " s" : Math.round(v) + " ms");
+    const cls = { ok: "", warning: "warn", violated: "bad", idle: "", "no data": "" };
+    const k = (v, lab, c) => `<div class="kpi"><div class="v"${c ? ` style="color:var(${c})"` : ""}>${v}</div><div class="k">${lab}</div></div>`;
+    const stColor = o.status === "violated" ? "--bad" : o.status === "warning" ? "--warn" : o.status === "ok" ? "--good" : null;
+    $("#site-kpis").innerHTML = k(esc(o.status || "–"), "SLO status", stColor) + k(ms(o.p95_ms), "overall p95", o.p95_ms > (s.slo?.p95_ms || 500) ? "--bad" : null)
+      + k((o.rps ?? "–"), "req/s") + k((o.error_pct == null ? "–" : o.error_pct + "%"), "error rate", o.error_pct > (s.slo?.error_pct ?? 1) ? "--bad" : null)
+      + k(`${o.instances_up ?? "–"}/${o.instances_total ?? "–"}`, "instances up", (o.instances_up < o.instances_total) ? "--bad" : null);
+    const b = s.bottleneck || {};
+    $("#site-bn").innerHTML = `<b>Likely bottleneck (heuristic, not proven):</b> ${b.suspect ? `<b>${esc(b.suspect.replace("_", " "))}</b> — ` : ""}${esc(b.explanation || "–")}`;
+    const rs = (s.routes || []).filter((r) => r.rps || r.p95_ms != null).sort((a, c) => (c.rps || 0) - (a.rps || 0));
+    $("#site-routes").innerHTML = rs.length ? `<table class="t"><tr><th>Route</th><th>req/s</th><th>p95</th><th>p99</th><th>err%</th><th>status</th></tr>
+      ${rs.map((r) => `<tr><td><code>${esc(r.route)}</code></td><td>${r.rps ?? "–"}</td><td>${ms(r.p95_ms)}</td><td>${ms(r.p99_ms)}</td><td>${r.error_pct ?? "–"}</td><td><span class="fz-chip ${cls[r.status] || ""}">${esc(r.status)}</span></td></tr>`).join("")}</table>`
+      : `<div class="empty">No traffic yet. Hit the site to see routes.</div>`;
+    $("#site-inst").innerHTML = (s.instances || []).length ? `<table class="t"><tr><th>Instance</th><th>status</th><th>CPU</th><th>loop p99</th><th>DB pool</th><th>RSS</th></tr>
+      ${s.instances.map((i) => `<tr><td>:${esc((i.instance || "").split(":").pop())}</td><td><span class="dot ${i.status === "ok" ? "ok" : "bad"}"></span>${esc(i.status)}</td>
+        <td>${i.cpu_cores == null ? "–" : (i.cpu_cores * 100).toFixed(0) + "%"}</td><td>${ms(i.eventloop_lag_p99_ms)}</td>
+        <td>${i.db_pool ? `${i.db_pool.active ?? "–"}/${i.db_pool.max ?? "–"}${i.db_pool.waiting ? ` +${i.db_pool.waiting} wait` : ""}` : "–"}</td><td>${i.rss_mb == null ? "–" : i.rss_mb + " MB"}</td></tr>`).join("")}</table>`
+      : `<div class="empty">No instances.</div>`;
+  }
+
   // ------------------------------------------------------------------ router
-  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage], ai: ["ai", aiPage] };
+  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage], ai: ["ai", aiPage], sites: ["sites", sitesPage] };
   async function route() {
     const parts = (location.hash || "#/").slice(1).split("?")[0].split("/").filter(Boolean);
     const [page, render] = ROUTES[parts[0] || ""] || [null, null];
