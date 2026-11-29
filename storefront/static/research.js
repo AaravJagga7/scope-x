@@ -299,6 +299,16 @@ window.BZResearch = function ({ api, esc, view, C, every }) {
         if (fresh.length || !rows.length) draw();
       } catch (e) { bad("#lv-rows", e); } finally { busy = false; }
     }
+    $("#lv-mail").addEventListener("click", async (ev) => {
+      const site = $("#lv-site").value, out = $("#lv-mail-out"), button = ev.target;
+      if (!confirm(`Email the latest logs for ${site || "both sites"} to your alert recipients now?`)) return;
+      button.disabled = true;
+      out.innerHTML = `<div class="notice">Sending…</div>`;
+      try {
+        const r = await post("/api/lab/logs/mail", { site });
+        out.innerHTML = `<div class="notice ${r.sent ? "good" : "bad"}"><b>${r.sent ? "Mail sent" : "Not sent"}</b>: ${esc(r.outcome)} · ${r.lines} log lines · ${esc(r.problem.replace(/_/g, " "))}</div>`;
+      } catch (e) { bad("#lv-mail-out", e); } finally { button.disabled = false; }
+    });
     $("#lv-pause").addEventListener("click", (ev) => { paused = !paused; ev.target.textContent = paused ? "Resume" : "Pause"; });
     ["#lv-site", "#lv-quiet", "#lv-problems"].forEach((id) => $(id).addEventListener("change", draw));
     $("#lv-rows").addEventListener("click", (ev) => {
@@ -313,7 +323,7 @@ window.BZResearch = function ({ api, esc, view, C, every }) {
   async function logsPage() {
     view.innerHTML = `<section class="card"><div class="card-head"><div><h2>Live from your websites <span class="label-chip live">real logs</span></h2>
         <div class="muted small">New lines from Flutterzon and Myntra, about a second after they happen. Labelled on this laptop from status codes and timings.</div></div>
-        <div class="head-actions"><select id="lv-site" aria-label="Site"><option value="">Both sites</option><option value="flutterzon">Flutterzon</option><option value="myntra">Myntra</option></select><button class="btn" id="lv-pause">Pause</button></div></div>
+        <div class="head-actions"><select id="lv-site" aria-label="Site"><option value="">Both sites</option><option value="flutterzon">Flutterzon</option><option value="myntra">Myntra</option></select><button class="btn" id="lv-pause">Pause</button><button class="btn" id="lv-mail">Email these logs</button></div></div><div id="lv-mail-out"></div>
       <label class="tiny"><input type="checkbox" id="lv-quiet" checked> hide healthy automatic checks and page files</label> &nbsp; <label class="tiny"><input type="checkbox" id="lv-problems"> only warnings, problems and changes</label>
       <div id="lv-backends" style="margin:8px 0"></div><div id="lv-alerts"></div><div id="lv-rows" class="scroll-x lv-box"><div class="muted small">Connecting…</div></div></section>
       <section class="card"><h2>Try a log line <span class="label-chip live">runs now</span></h2>

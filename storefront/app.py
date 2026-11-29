@@ -594,6 +594,33 @@ async def lab_logs_live(cursor: str = "") -> dict[str, Any]:
     return live.read(offsets if isinstance(offsets, dict) else {})
 
 
+_last_mail = {"at": 0.0}
+MAIL_GAP_S = 30.0
+
+
+@app.post("/api/lab/logs/mail")
+async def lab_logs_mail(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """Emails the current logs to the recipients in .livelab/mail.json (never chosen by the caller)."""
+    if not request.headers.get("content-type", "").startswith("application/json"):
+        raise HTTPException(415, "JSON only")  # stops other web pages posting here silently
+    site = body.get("site", "")
+    if site not in ("", "flutterzon", "myntra"):
+        raise HTTPException(422, "unknown site")
+    wait = MAIL_GAP_S - (time.time() - _last_mail["at"])
+    if wait > 0:
+        raise HTTPException(429, f"A mail was just sent. Try again in {int(wait) + 1} seconds.")
+    _last_mail["at"] = time.time()
+    try:
+        command = [sys.executable, "-m", "scopex.logintel.alerter", "--now", f"--site={site}"]
+        done = await jobs.run(command, REPO_DIR, 120.0)
+    except TimeoutError as exc:
+        raise HTTPException(504, str(exc)) from exc
+    out = next((x for x in done["stdout"].splitlines() if x.startswith("RESULT ")), None)
+    if out is None:
+        raise HTTPException(500, f"Mail failed: {done['stderr'][-300:]}")
+    return json.loads(out[7:])
+
+
 @app.post("/api/lab/logs/classify")
 async def lab_logs_classify(body: dict[str, Any]) -> dict[str, Any]:
     """Classifies one pasted line (regex, then similarity, then Groq with the line masked)."""

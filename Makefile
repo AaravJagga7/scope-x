@@ -4,7 +4,7 @@ PYTHON := $(shell if [ -f $(VENV)/bin/python ]; then echo $(VENV)/bin/python; el
 RUFF := $(shell if [ -f $(VENV)/bin/ruff ]; then echo $(VENV)/bin/ruff; else echo ruff; fi)
 PYTEST := $(shell if [ -f $(VENV)/bin/pytest ]; then echo $(VENV)/bin/pytest; else echo pytest; fi)
 
-.PHONY: all up down test lint e2e setup clean store reset-data scale status livelab-control livelab-load livelab-load-cleanup livelab-prometheus livelab-monitor grafana livelab-up livelab-down livelab-restart livelab-status shoppers shoppers-stop myntra-up myntra-down
+.PHONY: all up down test lint e2e setup clean store reset-data scale status livelab-control livelab-load livelab-load-cleanup livelab-prometheus livelab-monitor grafana livelab-up livelab-down livelab-restart livelab-status shoppers shoppers-stop myntra-up myntra-down alerts
 
 all: lint test
 
@@ -72,6 +72,10 @@ myntra-up:
 	@$(PYTHON) scripts/myntra_runner.py up --replicas $${REPLICAS:-2}
 myntra-down:
 	@$(PYTHON) scripts/myntra_runner.py down
+
+# Email alerts when the live logs show a problem (settings: .livelab/mail.json).
+alerts:
+	@$(PYTHON) -m scopex.logintel.alerter
 
 # Visible automated-shopper windows for the flash-sale demo (opens Chrome windows).
 shoppers:
