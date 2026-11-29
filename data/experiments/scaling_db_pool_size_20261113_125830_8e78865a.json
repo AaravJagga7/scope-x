@@ -1,0 +1,161 @@
+{
+ "experiment": "testbed_scaling_whatif",
+ "label": "validated on local testbed",
+ "test_id": "8e78865a",
+ "status": "done",
+ "started_at": 1794554910.974218,
+ "finished_at": 1794554953.603111,
+ "git_commit": "3a42fadac989463f555bf0be11adfea95cecba66",
+ "params": {
+  "factor": "db_pool_size",
+  "values": [
+   10,
+   40
+  ],
+  "base": {
+   "checkout_workers": 1,
+   "inventory_workers": 1,
+   "payment_latency_ms": 50.0,
+   "payment_failure_rate": 0.0,
+   "order_delay_ms": 50.0,
+   "cache_enabled": true,
+   "db_pool_size": 10
+  },
+  "sweep": {
+   "levels": [
+    50.0,
+    100.0,
+    150.0,
+    200.0,
+    250.0,
+    300.0,
+    350.0,
+    400.0
+   ],
+   "step_seconds": 4.0,
+   "checkout_share": 0.5
+  }
+ },
+ "result": {
+  "label": "validated on local testbed",
+  "factor": "db_pool_size",
+  "points": [
+   {
+    "value": 10,
+    "sweep_id": "39d6b852",
+    "status": "done",
+    "last_rps_meeting_slo": 50.0,
+    "first_rps_violating_slo": 100.0,
+    "constraint": "offered_rps > 50 => SLO violation (bound in (50, 100])",
+    "tested_rps": [
+     50.0,
+     150.0
+    ],
+    "client_saturated_steps": [
+     150.0
+    ],
+    "aborted": "stopped after 150.0 rps: error 0.0%, p95 9429.7 ms",
+    "worst_p95_ms": 9429.7,
+    "curve": [
+     {
+      "offered_rps": 50.0,
+      "achieved_rps": 49.6,
+      "checkout_p95_ms": 108.1,
+      "error_pct": 0.0,
+      "meets_slo": true,
+      "client_saturated": false
+     },
+     {
+      "offered_rps": 100.0,
+      "achieved_rps": 87.5,
+      "checkout_p95_ms": 951.6,
+      "error_pct": 0.0,
+      "meets_slo": false,
+      "client_saturated": false
+     },
+     {
+      "offered_rps": 150.0,
+      "achieved_rps": 34.1,
+      "checkout_p95_ms": 9429.7,
+      "error_pct": 0.0,
+      "meets_slo": false,
+      "client_saturated": true
+     }
+    ],
+    "services_ready_s": {
+     "product": 0.53,
+     "cart": 0.54,
+     "inventory": 0.45,
+     "payment": 0.55,
+     "order": 0.52,
+     "checkout": 0.55
+    }
+   },
+   {
+    "value": 40,
+    "sweep_id": "3fe49eb4",
+    "status": "done",
+    "last_rps_meeting_slo": 50.0,
+    "first_rps_violating_slo": 100.0,
+    "constraint": "offered_rps > 50 => SLO violation (bound in (50, 100])",
+    "tested_rps": [
+     50.0,
+     150.0
+    ],
+    "client_saturated_steps": [
+     150.0
+    ],
+    "aborted": "stopped after 150.0 rps: error 0.0%, p95 8033.5 ms",
+    "worst_p95_ms": 8033.5,
+    "curve": [
+     {
+      "offered_rps": 50.0,
+      "achieved_rps": 49.7,
+      "checkout_p95_ms": 120.0,
+      "error_pct": 0.0,
+      "meets_slo": true,
+      "client_saturated": false
+     },
+     {
+      "offered_rps": 100.0,
+      "achieved_rps": 85.5,
+      "checkout_p95_ms": 1169.4,
+      "error_pct": 0.0,
+      "meets_slo": false,
+      "client_saturated": false
+     },
+     {
+      "offered_rps": 150.0,
+      "achieved_rps": 32.5,
+      "checkout_p95_ms": 8033.5,
+      "error_pct": 0.0,
+      "meets_slo": false,
+      "client_saturated": true
+     }
+    ],
+    "services_ready_s": {
+     "product": 0.83,
+     "cart": 0.84,
+     "inventory": 0.66,
+     "payment": 0.84,
+     "order": 0.83,
+     "checkout": 0.85
+    },
+    "vs_first": "unchanged: (50, 100] rps"
+   }
+  ],
+  "slo": {
+   "p95_ms": 500.0,
+   "error_pct": 1.0
+  },
+  "restored_config": {
+   "checkout_workers": 1,
+   "inventory_workers": 1,
+   "payment_latency_ms": 50.0,
+   "payment_failure_rate": 0.0,
+   "order_delay_ms": 50.0,
+   "cache_enabled": true,
+   "db_pool_size": 10
+  }
+ }
+}

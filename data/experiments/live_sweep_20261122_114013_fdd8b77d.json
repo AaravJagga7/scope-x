@@ -1,0 +1,411 @@
+{
+ "experiment": "live_sweep",
+ "label": "validated on local testbed",
+ "test_id": "fdd8b77d",
+ "status": "done",
+ "started_at": 1795327813.462995,
+ "finished_at": 1795327842.335254,
+ "git_commit": "c8aa98864a673af5b3481cbf5beb8fc1c18cd7c8",
+ "testbed_config": {
+  "checkout_workers": 8,
+  "inventory_workers": 4,
+  "payment_latency_ms": 200.0,
+  "payment_failure_rate": 0.09,
+  "order_delay_ms": 380.0,
+  "cache_enabled": true,
+  "db_pool_size": 10
+ },
+ "params": {
+  "levels": [
+   25.0,
+   50.0,
+   100.0,
+   200.0,
+   300.0,
+   450.0
+  ],
+  "step_seconds": 5.0,
+  "checkout_share": 0.5
+ },
+ "steps": [
+  {
+   "offered_rps": 25.0,
+   "duration_s": 5.0,
+   "requests": 125,
+   "achieved_rps": 24.1,
+   "sent_rps": 24.9,
+   "client_saturated": false,
+   "server_throughput_below_offered": false,
+   "unfinished_after_drain": 0,
+   "dropped_by_client": 0,
+   "checkout_requests": 65,
+   "checkout_p50_ms": 222.5,
+   "checkout_p95_ms": 232.6,
+   "checkout_p99_ms": 239.4,
+   "browse_p95_ms": 2.4,
+   "error_pct": 3.2,
+   "meets_slo": false
+  },
+  {
+   "offered_rps": 50.0,
+   "duration_s": 5.0,
+   "requests": 250,
+   "achieved_rps": 48.8,
+   "sent_rps": 50.0,
+   "client_saturated": false,
+   "server_throughput_below_offered": false,
+   "unfinished_after_drain": 0,
+   "dropped_by_client": 0,
+   "checkout_requests": 110,
+   "checkout_p50_ms": 219.8,
+   "checkout_p95_ms": 225.8,
+   "checkout_p99_ms": 230.4,
+   "browse_p95_ms": 3.4,
+   "error_pct": 5.2,
+   "meets_slo": false
+  },
+  {
+   "offered_rps": 100.0,
+   "duration_s": 5.0,
+   "requests": 500,
+   "achieved_rps": 97.5,
+   "sent_rps": 99.9,
+   "client_saturated": false,
+   "server_throughput_below_offered": false,
+   "unfinished_after_drain": 0,
+   "dropped_by_client": 0,
+   "checkout_requests": 242,
+   "checkout_p50_ms": 218.7,
+   "checkout_p95_ms": 227.4,
+   "checkout_p99_ms": 233.1,
+   "browse_p95_ms": 2.2,
+   "error_pct": 4.8,
+   "meets_slo": false
+  },
+  {
+   "offered_rps": 200.0,
+   "duration_s": 5.0,
+   "requests": 1000,
+   "achieved_rps": 195.2,
+   "sent_rps": 199.8,
+   "client_saturated": false,
+   "server_throughput_below_offered": false,
+   "unfinished_after_drain": 0,
+   "dropped_by_client": 0,
+   "checkout_requests": 513,
+   "checkout_p50_ms": 226.9,
+   "checkout_p95_ms": 262.2,
+   "checkout_p99_ms": 319.7,
+   "browse_p95_ms": 4.0,
+   "error_pct": 5.2,
+   "meets_slo": false
+  },
+  {
+   "offered_rps": 300.0,
+   "duration_s": 5.2,
+   "requests": 1084,
+   "achieved_rps": 55.7,
+   "sent_rps": 210.3,
+   "client_saturated": true,
+   "server_throughput_below_offered": true,
+   "unfinished_after_drain": 0,
+   "dropped_by_client": 405,
+   "checkout_requests": 539,
+   "checkout_p50_ms": 4779.0,
+   "checkout_p95_ms": 6807.9,
+   "checkout_p99_ms": 7175.4,
+   "browse_p95_ms": 5379.7,
+   "error_pct": 4.7,
+   "meets_slo": false
+  }
+ ],
+ "result": {
+  "aborted": "stopped after 300.0 rps: error 4.7%, p95 6807.9 ms",
+  "testbed_config": {
+   "checkout_workers": 8,
+   "inventory_workers": 4,
+   "payment_latency_ms": 200.0,
+   "payment_failure_rate": 0.09,
+   "order_delay_ms": 380.0,
+   "cache_enabled": true,
+   "db_pool_size": 10
+  },
+  "slo": {
+   "p95_ms": 500.0,
+   "error_pct": 1.0
+  },
+  "observed_bound": {
+   "last_rps_meeting_slo": null,
+   "first_rps_violating_slo": 25.0,
+   "constraint": "SLO violated at every tested level (bound below 25 rps)",
+   "tested_region": {
+    "rps": [
+     25.0,
+     300.0
+    ],
+    "checkout_workers": 8,
+    "inventory_workers": 4,
+    "payment_latency_ms": 200.0,
+    "payment_failure_rate": 0.09,
+    "order_delay_ms": 380.0,
+    "cache_enabled": true,
+    "db_pool_size": 10
+   },
+   "client_saturated_steps": [
+    300.0
+   ]
+  }
+ },
+ "seconds": [
+  {
+   "t": 0.0,
+   "offered_rps": 25.0,
+   "completed": 21,
+   "checkout_p95_ms": 240.8,
+   "checkout_p50_ms": 228.3,
+   "browse_p95_ms": 3.9,
+   "error_pct": 0.0,
+   "inflight": 3
+  },
+  {
+   "t": 1.0,
+   "offered_rps": 25.0,
+   "completed": 27,
+   "checkout_p95_ms": 230.7,
+   "checkout_p50_ms": 220.5,
+   "browse_p95_ms": 2.5,
+   "error_pct": 3.7,
+   "inflight": 2
+  },
+  {
+   "t": 2.0,
+   "offered_rps": 25.0,
+   "completed": 26,
+   "checkout_p95_ms": 228.8,
+   "checkout_p50_ms": 222.1,
+   "browse_p95_ms": 2.4,
+   "error_pct": 3.85,
+   "inflight": 3
+  },
+  {
+   "t": 3.0,
+   "offered_rps": 25.0,
+   "completed": 24,
+   "checkout_p95_ms": 230.0,
+   "checkout_p50_ms": 224.5,
+   "browse_p95_ms": 2.4,
+   "error_pct": 0.0,
+   "inflight": 0
+  },
+  {
+   "t": 4.0,
+   "offered_rps": 25.0,
+   "completed": 23,
+   "checkout_p95_ms": 227.1,
+   "checkout_p50_ms": 221.9,
+   "browse_p95_ms": 2.0,
+   "error_pct": 8.7,
+   "inflight": 0
+  },
+  {
+   "t": 5.0,
+   "offered_rps": 50.0,
+   "completed": 46,
+   "checkout_p95_ms": 226.2,
+   "checkout_p50_ms": 220.0,
+   "browse_p95_ms": 2.1,
+   "error_pct": 4.35,
+   "inflight": 5
+  },
+  {
+   "t": 6.0,
+   "offered_rps": 50.0,
+   "completed": 50,
+   "checkout_p95_ms": 225.4,
+   "checkout_p50_ms": 221.4,
+   "browse_p95_ms": 3.6,
+   "error_pct": 4.0,
+   "inflight": 8
+  },
+  {
+   "t": 7.0,
+   "offered_rps": 50.0,
+   "completed": 47,
+   "checkout_p95_ms": 223.7,
+   "checkout_p50_ms": 219.9,
+   "browse_p95_ms": 2.1,
+   "error_pct": 4.26,
+   "inflight": 6
+  },
+  {
+   "t": 8.0,
+   "offered_rps": 50.0,
+   "completed": 52,
+   "checkout_p95_ms": 230.2,
+   "checkout_p50_ms": 219.4,
+   "browse_p95_ms": 4.2,
+   "error_pct": 7.69,
+   "inflight": 0
+  },
+  {
+   "t": 9.0,
+   "offered_rps": 50.0,
+   "completed": 49,
+   "checkout_p95_ms": 221.6,
+   "checkout_p50_ms": 219.0,
+   "browse_p95_ms": 11.0,
+   "error_pct": 4.08,
+   "inflight": 0
+  },
+  {
+   "t": 10.0,
+   "offered_rps": 100.0,
+   "completed": 87,
+   "checkout_p95_ms": 233.6,
+   "checkout_p50_ms": 218.9,
+   "browse_p95_ms": 2.0,
+   "error_pct": 1.15,
+   "inflight": 12
+  },
+  {
+   "t": 11.0,
+   "offered_rps": 100.0,
+   "completed": 102,
+   "checkout_p95_ms": 227.9,
+   "checkout_p50_ms": 219.6,
+   "browse_p95_ms": 2.7,
+   "error_pct": 5.88,
+   "inflight": 10
+  },
+  {
+   "t": 12.0,
+   "offered_rps": 100.0,
+   "completed": 102,
+   "checkout_p95_ms": 229.8,
+   "checkout_p50_ms": 218.7,
+   "browse_p95_ms": 2.0,
+   "error_pct": 2.94,
+   "inflight": 10
+  },
+  {
+   "t": 13.0,
+   "offered_rps": 100.0,
+   "completed": 99,
+   "checkout_p95_ms": 222.4,
+   "checkout_p50_ms": 217.9,
+   "browse_p95_ms": 2.1,
+   "error_pct": 8.08,
+   "inflight": 0
+  },
+  {
+   "t": 14.0,
+   "offered_rps": 100.0,
+   "completed": 98,
+   "checkout_p95_ms": 225.9,
+   "checkout_p50_ms": 218.3,
+   "browse_p95_ms": 2.1,
+   "error_pct": 6.12,
+   "inflight": 0
+  },
+  {
+   "t": 15.0,
+   "offered_rps": 200.0,
+   "completed": 179,
+   "checkout_p95_ms": 321.7,
+   "checkout_p50_ms": 232.7,
+   "browse_p95_ms": 4.2,
+   "error_pct": 4.47,
+   "inflight": 29
+  },
+  {
+   "t": 16.0,
+   "offered_rps": 200.0,
+   "completed": 193,
+   "checkout_p95_ms": 236.0,
+   "checkout_p50_ms": 227.1,
+   "browse_p95_ms": 3.8,
+   "error_pct": 5.18,
+   "inflight": 25
+  },
+  {
+   "t": 17.0,
+   "offered_rps": 200.0,
+   "completed": 204,
+   "checkout_p95_ms": 236.6,
+   "checkout_p50_ms": 225.2,
+   "browse_p95_ms": 4.0,
+   "error_pct": 4.9,
+   "inflight": 25
+  },
+  {
+   "t": 18.0,
+   "offered_rps": 200.0,
+   "completed": 200,
+   "checkout_p95_ms": 237.6,
+   "checkout_p50_ms": 226.2,
+   "browse_p95_ms": 3.8,
+   "error_pct": 4.5,
+   "inflight": 0
+  },
+  {
+   "t": 19.0,
+   "offered_rps": 200.0,
+   "completed": 201,
+   "checkout_p95_ms": 268.9,
+   "checkout_p50_ms": 227.8,
+   "browse_p95_ms": 4.1,
+   "error_pct": 6.97,
+   "inflight": 0
+  },
+  {
+   "t": 20.0,
+   "offered_rps": 300.0,
+   "completed": 134,
+   "checkout_p95_ms": 569.4,
+   "checkout_p50_ms": 433.1,
+   "browse_p95_ms": 10.1,
+   "error_pct": 4.48,
+   "inflight": 428
+  },
+  {
+   "t": 21.0,
+   "offered_rps": 300.0,
+   "completed": 80,
+   "checkout_p95_ms": 1516.7,
+   "checkout_p50_ms": 940.0,
+   "browse_p95_ms": 961.8,
+   "error_pct": 1.25,
+   "inflight": 704
+  },
+  {
+   "t": 22.0,
+   "offered_rps": 300.0,
+   "completed": 19,
+   "checkout_p95_ms": 2210.2,
+   "checkout_p50_ms": 1993.6,
+   "browse_p95_ms": 1456.6,
+   "error_pct": 10.53,
+   "inflight": 800
+  },
+  {
+   "t": 23.0,
+   "offered_rps": 300.0,
+   "completed": 19,
+   "checkout_p95_ms": 3539.7,
+   "checkout_p50_ms": 2740.8,
+   "browse_p95_ms": 2446.6,
+   "error_pct": 5.26,
+   "inflight": 0
+  },
+  {
+   "t": 24.0,
+   "offered_rps": 300.0,
+   "completed": 35,
+   "checkout_p95_ms": 4212.5,
+   "checkout_p50_ms": 3710.6,
+   "browse_p95_ms": 3511.9,
+   "error_pct": 2.86,
+   "inflight": 0
+  }
+ ]
+}

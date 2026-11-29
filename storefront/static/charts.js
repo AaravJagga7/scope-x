@@ -54,7 +54,7 @@
     if (x0 === x1) x1 = x0 + 1;
     const ysRaw = all.map((p) => p[1]).concat(extraY).filter((v) => isFinite(v));
     let y0 = opts.yMin !== undefined ? opts.yMin : Math.min(0, ...ysRaw);
-    let y1 = Math.max(...ysRaw) * 1.08 || 1;
+    let y1 = opts.yMax !== undefined ? opts.yMax : (Math.max(...ysRaw) * 1.08 || 1);
     const logY = !!opts.logY;
     if (logY) { y0 = Math.max(1, Math.min(...ysRaw.filter((v) => v > 0)) * 0.8); y1 = Math.max(...ysRaw) * 1.4; }
     const ly = (v) => Math.log10(Math.max(v, 1e-9));

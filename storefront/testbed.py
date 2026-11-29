@@ -34,13 +34,11 @@ DB_FILE = RUN_DIR / "testbed.db"
 LOG_FILE = RUN_DIR / "services.log"
 LEGACY_PID_FILE = BASE_DIR / ".services.pid"
 
+#: First of six consecutive ports. Override when another program already uses 8001-8006.
+PORT_BASE = int(os.getenv("SCOPEX_TESTBED_PORT_BASE", "8001"))
 PORTS = {
-    "product": 8001,
-    "cart": 8002,
-    "inventory": 8003,
-    "payment": 8004,
-    "order": 8005,
-    "checkout": 8006,
+    name: PORT_BASE + i
+    for i, name in enumerate(("product", "cart", "inventory", "payment", "order", "checkout"))
 }
 URLS = {name: f"http://127.0.0.1:{port}" for name, port in PORTS.items()}
 

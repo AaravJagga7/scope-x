@@ -86,7 +86,8 @@ app = FastAPI(title="Bazaaro", lifespan=lifespan)
 # changes the testbed or starts/stops tests needs the header ``x-lab-token``.
 LAB_TOKEN = os.getenv("LAB_TOKEN", "")
 _PROTECTED_PREFIXES = ("/api/testbed/apply", "/api/lab/slo", "/api/lab/tests", "/api/lab/shield/",
-                       "/api/flutterzon/mirror", "/api/inject/", "/api/inject-chaos", "/api/ai-summary")
+                       "/api/flutterzon/mirror", "/api/inject/", "/api/inject-chaos", "/api/ai-summary",
+                       "/api/lab/transfer")
 
 
 @app.middleware("http")
@@ -184,7 +185,7 @@ def index() -> Response:
     """index.html with each local script/stylesheet stamped with its file mtime (?v=…), so a browser
     holding an old cached copy always fetches the new one after a change."""
     html = (STATIC_DIR / "index.html").read_text()
-    for name in ("app.js", "charts.js", "shield.js", "styles.css"):
+    for name in ("app.js", "charts.js", "research.js", "shield.js", "styles.css"):
         f = STATIC_DIR / name
         if f.exists():
             html = html.replace(f'/static/{name}"', f'/static/{name}?v={int(f.stat().st_mtime)}"')
@@ -732,6 +733,89 @@ async def lab_runs(limit: int = 400) -> dict[str, Any]:
         return rows
 
     return {"runs": await run_in_threadpool(build)}
+
+
+@app.get("/api/lab/validity")
+async def lab_validity() -> dict[str, Any]:
+    """Statistical-validity layer (feature #3): per-config boundary mean, sd, 95% CI and a
+    stable/noisy verdict from the repeated real testbed runs. No synthetic numbers."""
+    from storefront.validity import build_validity
+    return await run_in_threadpool(build_validity)
+
+
+@app.get("/api/lab/relearn")
+def lab_relearn() -> dict[str, Any]:
+    """Relearn-after-change study (simulated), as saved by scripts/run_relearn.py."""
+    try:
+        return json.loads((REPO_DIR / "data" / "relearn_summary.json").read_text())
+    except (OSError, ValueError) as exc:
+        raise HTTPException(404, "No study yet: run python scripts/run_relearn.py") from exc
+
+
+@app.get("/api/lab/relearn/map")
+async def lab_relearn_map(change: str = "slow_payment", seed: int = 0) -> dict[str, Any]:
+    """Step-by-step boundary maps for the live map (simulated, computed on request)."""
+    from scopex.discovery.relearn import trace_map
+
+    try:
+        return await run_in_threadpool(trace_map, change, max(0, min(seed, 999)))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/api/lab/scorecard")
+async def lab_scorecard() -> dict[str, Any]:
+    from storefront import insights
+
+    return await run_in_threadpool(insights.scorecard, slo.p95_ms)
+
+
+def _rps(body: dict[str, Any]) -> float:
+    try:
+        return min(800.0, max(1.0, float(body.get("rps", 50))))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(422, "rps must be a number") from exc
+
+
+@app.post("/api/lab/predict")
+async def lab_predict(body: dict[str, Any]) -> dict[str, Any]:
+    """Forecast the next steady test on the current testbed config, before running it."""
+    from storefront import insights
+
+    return await run_in_threadpool(insights.forecast, asdict(testbed.config), _rps(body), slo.p95_ms)
+
+
+@app.post("/api/lab/advise")
+async def lab_advise(body: dict[str, Any]) -> dict[str, Any]:
+    from storefront import insights
+
+    return await run_in_threadpool(insights.advise, _rps(body))
+
+
+_transfer_lock = asyncio.Lock()
+
+
+@app.get("/api/lab/transfer")
+def lab_transfer() -> dict[str, Any]:
+    try:
+        saved = json.loads((REPO_DIR / "data" / "transfer_summary.json").read_text())
+    except (OSError, ValueError):
+        saved = None
+    return {"running": _transfer_lock.locked(), "result": saved}
+
+
+@app.post("/api/lab/transfer/run")
+async def lab_transfer_run() -> dict[str, Any]:
+    """Steps real read-only load on both local apps (capped, stops at the first violation)."""
+    from storefront import transfer
+
+    if _transfer_lock.locked() or runner.busy():
+        raise HTTPException(409, "A load test is already running.")
+    async with _transfer_lock:
+        try:
+            return await run_in_threadpool(transfer.run_isolated)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(502, f"Transfer probe failed (are both apps running?): {exc}") from exc
 
 
 @app.post("/api/lab/whatif")

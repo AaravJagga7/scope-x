@@ -66,6 +66,11 @@
     arch: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="8.5" y="14" width="7" height="7" rx="1"/><path d="M6.5 10v2a2 2 0 0 0 2 2h0M17.5 10v2a2 2 0 0 1-2 2h0"/>',
     results: '<path d="M3 3v18h18M7 14l3-3 3 3 5-6"/>',
     story: '<path d="M5 3h14a1 1 0 0 1 1 1v16l-4-3-4 3-4-3-4 3V4a1 1 0 0 1 1-1z"/>',
+    thesis: '<path d="M3 3v18h18"/><path d="M7 15c3-1 4-9 7-9s3 5 6 4"/><circle cx="7" cy="15" r="1.3"/><circle cx="20" cy="10" r="1.3"/>',
+    map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6ZM9 4v14M15 6v14"/>',
+    advisor: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3Z"/>',
+    predict: '<path d="M3 3v18h18"/><path d="M6 18 20 4"/><circle cx="10" cy="11" r="1.3"/><circle cx="16" cy="13" r="1.3"/>',
+    transfer: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>',
   };
   const icon = (name, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
   const PAGES = [
@@ -78,6 +83,11 @@
     { id: "ai", hash: "#/ai", label: "AI summary", title: "AI diagnosis", sub: "Ask an AI to read the live metrics and explain, in plain English, what is going wrong right now and what to change." },
     { id: "sites", hash: "#/sites", label: "Monitored sites", title: "Monitored websites", sub: "Server-side monitoring (from Prometheus via the monitor) for every website: the Amazon clone (Flutterzon) and the Myntra clone. Switch sites to compare." },
     { id: "math", hash: "#/math", label: "How it works", title: "The maths behind SCOPE-X", sub: "Z3 (SMT), the CEGIS verification loop, constraint learning, Bayesian search and boundary bisection — each explained, with this project's real learned constraints and verification run shown live." },
+    { id: "thesis", hash: "#/thesis", label: "Relearn after change", title: "Relearning after a change", sub: "The research question: after an infrastructure change, does reusing old knowledge need fewer experiments than starting again? Simulated, over many seeds, including where it fails." },
+    { id: "map", hash: "#/map", label: "Boundary map", title: "Live boundary map", sub: "Change the system and watch the safe/violating boundary being found again, experiment by experiment." },
+    { id: "advisor", hash: "#/advisor", label: "Capacity advisor", title: "Capacity advisor", sub: "From expected traffic to the cheapest measured configuration, checked in model and then on the testbed." },
+    { id: "predict", hash: "#/predict", label: "Prediction vs reality", title: "Prediction vs reality", sub: "Forecast before testing, and an honest scorecard of past forecasts." },
+    { id: "transfer", hash: "#/transfer", label: "Cross-app transfer", title: "Does a constraint transfer?", sub: "The same load probe on both websites, compared boundary to boundary." },
     { id: "story", hash: "#/story", label: "Guided demo", title: "One-click guided demo", sub: "Watch the whole pipeline end to end: a healthy site, an injected fault that breaks the SLO, the monitor naming the bottleneck, a sweep that learns the boundary, and recovery — hands-off." },
     { id: "results", hash: "#/results", label: "Results & validity", title: "Results and validity", sub: "Every saved experiment run as a reproducible row: config, measured SLO boundary, p95, load-generator saturation and git commit. Export to CSV." },
     { id: "arch", hash: "#/arch", label: "Architecture", title: "Architecture & limitations", sub: "How the pieces fit together, and an honest list of what this testbed does and does not prove." },
@@ -1786,7 +1796,11 @@ ${F("11 · Symbols", `
       <div class="card-head"><div><h2>Results &amp; validity <span class="label-chip live">from disk</span></h2><div class="muted small">Every saved experiment run (data/experiments). Each row is reproducible: config, measured boundary, p95, whether the load generator saturated (a validity caveat), and the git commit.</div></div>
         <div class="head-actions"><select id="rf-kind"><option value="">All types</option></select><button class="btn" id="rf-csv">Download CSV</button></div></div>
       <div id="rf-summary" class="tiny muted" style="margin-bottom:8px"></div>
-      <div id="rf-table" class="scroll-x"><div class="muted small">Loading runs…</div></div></section>`;
+      <div id="rf-table" class="scroll-x"><div class="muted small">Loading runs…</div></div></section>
+      <section class="card" id="rf-validity"><div class="card-head"><div><h2>Boundary confidence intervals <span class="label-chip live">repeats</span></h2>
+        <div class="muted small">Every configuration that was measured more than once becomes a <b>distribution</b>, not a single number. For each, the capacity boundary (highest offered rps still meeting the SLO) is reported as mean ± sd with a 95% confidence interval (Student-t), and flagged <b>stable</b> or <b>noisy</b> from its run-to-run spread. A boundary without a CI is a guess; this is the science layer.</div></div></div>
+        <div id="va-summary" class="tiny muted" style="margin-bottom:8px"></div>
+        <div id="va-table" class="scroll-x"><div class="muted small">Loading repeats…</div></div></section>`;
     let runs = [];
     try { runs = (await api("/api/lab/runs?limit=500")).runs || []; }
     catch (e) { $("#rf-table").innerHTML = `<div class="notice bad">${esc(e.message)}</div>`; return; }
@@ -1819,6 +1833,38 @@ ${F("11 · Symbols", `
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "scopex_runs.csv"; a.click();
     });
     render();
+    loadValidity();
+  }
+
+  // --- statistical validity layer (#3): CIs + stable/noisy per repeated boundary ---
+  async function loadValidity() {
+    let v;
+    try { v = await api("/api/lab/validity"); }
+    catch (e) { const t = $("#va-table"); if (t) t.innerHTML = `<div class="notice bad">${esc(e.message)}</div>`; return; }
+    const s = v.summary || {};
+    const ciBar = (r) => {
+      if (!r.ci95_rps || r.repeats < 2) return `<span class="tiny muted">unreplicated</span>`;
+      const lo = r.ci95_rps[0], hi = r.ci95_rps[1], span = Math.max(hi, 50);
+      const L = (lo / span) * 100, W = Math.max(2, ((hi - lo) / span) * 100), M = (r.mean_rps / span) * 100;
+      return `<div class="ci-bar" title="95% CI ${lo}–${hi} rps"><span class="ci-range" style="left:${L}%;width:${W}%"></span><span class="ci-mean" style="left:${M}%"></span></div>`;
+    };
+    const verdictChip = (r) => r.verdict === "stable" ? `<span class="fz-chip ok">stable</span>`
+      : r.verdict === "noisy" ? `<span class="fz-chip warn">noisy</span>` : `<span class="fz-chip">1 run</span>`;
+    $("#va-summary").innerHTML = `${s.configs} configs · <b>${s.replicated}</b> replicated (≥2 runs) · ${s.unreplicated} run once · `
+      + `<b class="${s.noisy ? "bad-t" : ""}">${s.noisy}</b> noisy, ${s.stable} stable · median CV ${s.median_cv ?? "–"} · widest 95% CI ±${s.max_ci_halfwidth_rps ?? "–"} rps`;
+    const reps = (v.rows || []).filter((r) => r.repeats >= 2);
+    const singles = (v.rows || []).filter((r) => r.repeats < 2).length;
+    $("#va-table").innerHTML = `<table class="t"><tr><th>Config</th><th>n</th><th>Boundary mean ± sd</th><th>95% CI (rps)</th><th>CV</th><th>Per-repeat samples</th><th>Verdict</th></tr>
+      ${reps.map((r) => `<tr><td class="small">${r.is_baseline ? '<span class="fz-chip">baseline</span> ' : ""}${esc(r.label)}</td>
+        <td>${r.repeats}</td>
+        <td>${r.mean_rps ?? "–"}${r.sd_rps != null ? ` <span class="muted">± ${r.sd_rps}</span>` : ""} rps</td>
+        <td><div class="ci-cell">${ciBar(r)}<span class="tiny">${r.ci95_rps ? `${r.ci95_rps[0]}–${r.ci95_rps[1]}` : "–"}</span></div></td>
+        <td class="${r.cv != null && r.cv > v.stable_cv ? "bad-t" : ""}">${r.cv != null ? r.cv : "–"}</td>
+        <td class="tiny muted">${(r.samples_rps || []).join(", ")}${r.right_censored ? ` <span title="never violated in range — under-counted">(${r.right_censored}↑)</span>` : ""}${r.left_censored ? ` <span title="violated at every level">(${r.left_censored}↓)</span>` : ""}</td>
+        <td>${verdictChip(r)}<div class="tiny muted">${esc(r.reason)}</div></td></tr>`).join("")}
+      ${reps.length ? "" : `<tr><td colspan="7" class="muted small">No configuration has been run more than once yet — run a sweep twice on the same config to get a confidence interval.</td></tr>`}
+      ${singles ? `<tr><td colspan="7" class="tiny muted">+ ${singles} configuration(s) measured only once are not listed: no variance can be estimated from a single run.</td></tr>` : ""}</table>
+      <p class="tiny muted">Boundary = ${esc(v.threshold_note)}. “Stable” means the coefficient of variation ≤ ${v.stable_cv} (or every repeat landed identically); “noisy” means it moves more than that run-to-run. ↑ = a repeat never violated the SLO in range (capacity under-counted); ↓ = a repeat violated at every level. Computed in <code>storefront/validity.py</code> from the real repeated runs.</p>`;
   }
 
   // ------------------------------------------------------------------ architecture & limitations
@@ -1861,16 +1907,17 @@ ${F("11 · Symbols", `
       <section class="card"><h2>What this proves — and what it doesn't</h2>
       <table class="t"><tr><th>Claim</th><th>Evidence</th><th>Caveat</th></tr>
         ${[["Constraints are real, not assumed", "Measured by boundary sweeps on the running app", "Single machine; load generator shares the host"],
-           ["The method needs fewer experiments", "Bayesian/active sampling vs full grid (L^F)", "Shown on this app's config space"],
+           ["Reusing old knowledge needs fewer experiments", "Only for some changes: see Relearn after change (many seeds, paired test). It helps for a slow payment API and hurts when the cache or replica count changes", "Simulated only; not shown on real infrastructure"],
            ["Verification is grounded", "Z3 (verified in model) + testbed re-check (validated)", "“Verified in model” is under model assumptions, not a hardware proof"],
-           ["Generalises across apps", "Same hook monitors a 2nd site (Myntra)", "Fault/constraint learning wired for Flutterzon so far"],
+           ["Generalises across apps", "Same hook monitors a 2nd site (Myntra); the same probe compares their limits", "Transfer measured only for a read-only product listing; see Cross-app transfer"],
            ["Faults are honest", "Real delay/CPU/DB faults; payment is simulated and labelled", "CPU limit is a process-level quota, not a cgroup"],
-           ["Boundaries are statistically meaningful", "Repeats tracked; saturation flagged", "5 s scrape resolution; CIs are the next step"]].map((r) => `<tr><td>${esc(r[0])}</td><td class="small">${esc(r[1])}</td><td class="tiny muted">${esc(r[2])}</td></tr>`).join("")}
+           ["Boundaries are statistically meaningful", "Results & validity page: every repeated config gets mean ± sd, a 95% CI (Student-t) and a stable/noisy verdict", "Few repeats so far, and every repeated configuration is currently noisy"]].map((r) => `<tr><td>${esc(r[0])}</td><td class="small">${esc(r[1])}</td><td class="tiny muted">${esc(r[2])}</td></tr>`).join("")}
       </table></section>`;
   }
 
   // ------------------------------------------------------------------ router
-  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage], ai: ["ai", aiPage], sites: ["sites", sitesPage], math: ["math", mathPage], story: ["story", storyPage], results: ["results", resultsPage], arch: ["arch", archPage] };
+  const R = window.BZResearch({ api, esc, view, C, every });
+  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage], ai: ["ai", aiPage], sites: ["sites", sitesPage], math: ["math", mathPage], thesis: ["thesis", R.thesisPage], map: ["map", R.mapPage], advisor: ["advisor", R.advisorPage], predict: ["predict", R.predictPage], transfer: ["transfer", R.transferPage], story: ["story", storyPage], results: ["results", resultsPage], arch: ["arch", archPage] };
   async function route() {
     const parts = (location.hash || "#/").slice(1).split("?")[0].split("/").filter(Boolean);
     const [page, render] = ROUTES[parts[0] || ""] || [null, null];

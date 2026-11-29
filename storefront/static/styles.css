@@ -323,3 +323,40 @@ input[type="range"] { width: 100%; accent-color: var(--ink); }
 .arch-legend .node-app { border-color: var(--good); } .arch-legend .node-db { border-color: var(--s4, #8b5cf6); }
 .arch-legend .node-ctl { border-color: var(--bad); } .arch-legend .node-obs { border-color: var(--s2, #0e9f8e); }
 .arch-legend .node-lab { border-color: var(--ink); }
+
+/* ---- thesis (fewer-experiments money chart) ---- */
+.th-head { display: flex; gap: 14px; flex-wrap: wrap; margin: 4px 0 14px; }
+.th-stat { flex: 1 1 180px; background: var(--surface-2); border-radius: 12px; padding: 14px 16px; border: 1px solid var(--border); }
+.th-stat.big { flex: 1 1 240px; }
+.th-stat.win { border-color: color-mix(in srgb, var(--good) 55%, var(--border)); background: color-mix(in srgb, var(--good) 10%, var(--surface-2)); }
+.th-stat .n { font-size: 30px; font-weight: 800; line-height: 1.05; letter-spacing: -0.5px; }
+.th-stat.big .n { font-size: 40px; }
+.th-stat .l { font-size: 12px; color: var(--ink-2); margin-top: 4px; }
+table.t tr.hl td { background: color-mix(in srgb, var(--good) 9%, var(--surface)); }
+
+/* ---- boundary confidence intervals (statistical validity) ---- */
+.fz-chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+.ci-cell { display: flex; align-items: center; gap: 8px; min-width: 150px; }
+.ci-bar { position: relative; flex: 1 1 110px; height: 12px; background: var(--well); border-radius: 6px; overflow: hidden; }
+.ci-range { position: absolute; top: 0; height: 100%; background: color-mix(in srgb, var(--accent) 35%, var(--surface)); border-radius: 6px; }
+.ci-mean { position: absolute; top: -2px; width: 2px; height: 16px; background: var(--accent); }
+
+/* ---- research pages ---- */
+.map-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; margin: 10px 0; }
+.bmap { width: 100%; height: auto; border-radius: 8px; margin-top: 6px; }
+.bmap rect { shape-rendering: crispEdges; }
+.bmap .c-s { fill: color-mix(in srgb, var(--good) 42%, var(--surface)); }
+.bmap .c-v { fill: color-mix(in srgb, var(--bad) 42%, var(--surface)); }
+.bmap .c-u { fill: var(--well); }
+.bmap path { fill: none; stroke: var(--ink); stroke-width: 1.6; }
+.bmap path.before { stroke-dasharray: 4 3; opacity: 0.55; }
+.bmap circle { stroke: var(--surface); stroke-width: 1.5; }
+.bmap circle.good, .scatter circle.good { fill: var(--good); } .bmap circle.bad, .scatter circle.bad { fill: var(--bad); }
+.map-axis { display: flex; justify-content: space-between; gap: 8px; }
+.inline-form { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin: 10px 0; }
+input.num { width: 76px; height: 38px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); padding: 0 10px; }
+.scatter { width: 100%; max-width: 520px; display: block; margin: 0 auto; }
+.scatter text { fill: var(--ink-3); font-size: 10px; }
+.scatter path { fill: none; stroke: var(--border); }
+.scatter path.ideal { stroke: var(--ink-3); stroke-dasharray: 4 4; }
+.scatter path.slo { stroke: color-mix(in srgb, var(--bad) 55%, transparent); }

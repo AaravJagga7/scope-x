@@ -278,19 +278,27 @@ def learned_rules_on_testbed(sweeps: list[dict[str, Any]], rules_path: Path = LE
         for k, v in feats.items():
             lo, hi = region.get(k, [v, v])
             region[k] = [min(lo, v), max(hi, v)]
+    available = set(_features({"checkout_workers": 0, "db_pool_size": 0, "cache_enabled": 0}, {"offered_rps": 0}))
     rules = []
     for idx, item in enumerate(summary.get("top_constraints", []), start=1):
         code = compile_rule(item["inequality"])
+        # A learned rule may use a knob the live testbed does not expose (e.g. consumers);
+        # such a rule cannot be re-checked here, so report it honestly instead of crashing.
+        used = {n.id for n in ast.walk(ast.parse(item["inequality"], mode="eval")) if isinstance(n, ast.Name)}
+        missing = sorted(used - available)
         tp = fp = fn = tn = 0
-        for feats, actual in samples:
-            fires = bool(eval(code, {"__builtins__": {}}, feats))  # noqa: S307 - AST-whitelisted
-            tp += fires and actual
-            fp += fires and not actual
-            fn += actual and not fires
-            tn += not fires and not actual
+        if not missing:
+            for feats, actual in samples:
+                fires = bool(eval(code, {"__builtins__": {}}, feats))  # noqa: S307 - AST-whitelisted
+                tp += fires and actual
+                fp += fires and not actual
+                fn += actual and not fires
+                tn += not fires and not actual
         precision = tp / (tp + fp) if tp + fp else None
         recall = tp / (tp + fn) if tp + fn else None
-        if len(samples) < MIN_STEPS:
+        if missing:
+            verdict = f"not evaluable on testbed (uses {', '.join(missing)})"
+        elif len(samples) < MIN_STEPS:
             verdict = "insufficient data"
         elif tp + fp == 0:
             verdict = "condition never met in tested region"
