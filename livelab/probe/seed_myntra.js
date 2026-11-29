@@ -16,6 +16,21 @@ const URI = process.env.MYNTRA_DB_URI || 'mongodb://127.0.0.1:27017/myntra';
         category: 'men', productDetails: 'SCOPE-X seed product', material: 'Cotton', quantity: 100,
       })));
     }
+    // Photos and names like Flutterzon's catalogue (same Unsplash images), on flagged test products only.
+    const kinds = [
+      ['Levis', 'Slim Fit Jeans', '1541099649105-f69ad21f3246'], ['Nike', 'Air Running Sneakers', '1542291026-7eec264c27ff'],
+      ['Puma', 'Crew Neck T-Shirt', '1521572267360-ee0c2909d518'], ['Adidas', 'Pullover Hoodie', '1556905055-8f358a7a47b2'],
+      ['Fossil', 'Chronograph Watch', '1524805444758-089113d48a6d'], ['Ray-Ban', 'Aviator Sunglasses', '1511499767150-a48a237f0083'],
+    ];
+    const docs = await col.find({ _seed: true }).sort({ sellingPrice: 1 }).toArray();
+    for (const [n, p] of docs.entries()) {
+      const [brand, name, photo] = kinds[n % kinds.length];
+      await col.updateOne({ _id: p._id }, { $set: {
+        brand, title: `${name} (Style ${Math.floor(n / kinds.length) + 1})`, style_no: `sx${n}`,
+        images: [{ url: `https://images.unsplash.com/photo-${photo}?w=600` }],
+        bulletPoints: [{ point: 'Test data' }], specification: [{ point: 'Test data' }], gender: 'men', color: 'multi', stock: 100,
+      } });
+    }
     console.log(JSON.stringify({ ok: true, products: await col.countDocuments() }));
   }
   process.exit(0);

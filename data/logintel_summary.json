@@ -1,0 +1,4206 @@
+{
+ "label": "SYNTHETIC logs with generated ground truth; results are not evidence about real production logs",
+ "created_at": 1795933667.39323,
+ "seed": 2024,
+ "seconds": 87.8,
+ "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+ "eps": 0.3,
+ "min_samples": 2,
+ "eps_tuning": [
+  {
+   "eps": 0.1,
+   "right": 0,
+   "wrong": 0,
+   "score": 0
+  },
+  {
+   "eps": 0.15,
+   "right": 0,
+   "wrong": 0,
+   "score": 0
+  },
+  {
+   "eps": 0.2,
+   "right": 0,
+   "wrong": 0,
+   "score": 0
+  },
+  {
+   "eps": 0.25,
+   "right": 108,
+   "wrong": 0,
+   "score": 108
+  },
+  {
+   "eps": 0.3,
+   "right": 227,
+   "wrong": 0,
+   "score": 227
+  },
+  {
+   "eps": 0.35,
+   "right": 0,
+   "wrong": 0,
+   "score": 0
+  },
+  {
+   "eps": 0.4,
+   "right": 0,
+   "wrong": 0,
+   "score": 0
+  },
+  {
+   "eps": 0.45,
+   "right": 0,
+   "wrong": 0,
+   "score": 0
+  }
+ ],
+ "lines": 2000,
+ "unique_messages": 465,
+ "no_rule_classes": [
+  "certificate_expired",
+  "disk_full"
+ ],
+ "stages": [
+  {
+   "name": "1. Regex",
+   "coverage": 0.4565,
+   "precision": 1.0,
+   "accuracy": 0.4565,
+   "unseen_accuracy": 0.0
+  },
+  {
+   "name": "2. + BERT and DBSCAN",
+   "coverage": 0.4745,
+   "precision": 1.0,
+   "accuracy": 0.4745,
+   "unseen_accuracy": 0.0358
+  },
+  {
+   "name": "3. + Groq few-shot",
+   "coverage": 1.0,
+   "precision": 0.988,
+   "accuracy": 0.988,
+   "unseen_accuracy": 0.9761
+  }
+ ],
+ "handled_by": {
+  "regex": 913,
+  "cluster": 36,
+  "llm": 1051,
+  "unclassified": 0
+ },
+ "llm": {
+  "model": "openai/gpt-oss-20b",
+  "asked": 262,
+  "from_cache": 0,
+  "requests": 18,
+  "tokens": 20286,
+  "error": null,
+  "unique_messages": 262,
+  "lines": 1051,
+  "precision_on_leftovers": 0.9772
+ },
+ "clusters": [
+  {
+   "id": 0,
+   "label": "rate_limited",
+   "messages": 192,
+   "lines": 620,
+   "examples": [
+    "rate limit exceeded for <ip> on /api/products (will retry)",
+    "request completed /api/add-to-cart status=<num> latencyMs=<num>",
+    "handled /api/v1/guest ok after <num> ms"
+   ]
+  },
+  {
+   "id": 1,
+   "label": null,
+   "messages": 8,
+   "lines": 24,
+   "examples": [
+    "TokenExpiredError: jwt expired <num> seconds ago",
+    "TokenExpiredError: jwt expired <num> seconds ago during peak traffic",
+    "TokenExpiredError: jwt expired <num> seconds ago (will retry)"
+   ]
+  },
+  {
+   "id": 2,
+   "label": null,
+   "messages": 25,
+   "lines": 63,
+   "examples": [
+    "unable to verify the ssl certificate chain, validity period ended",
+    "TLS handshake failed: certificate has expired for payments host",
+    "request handler: TLS handshake failed: certificate has expired for payments host (will retry)"
+   ]
+  },
+  {
+   "id": 3,
+   "label": "stock_conflict",
+   "messages": 16,
+   "lines": 42,
+   "examples": [
+    "worker: <num> conflict: product <id> is sold out",
+    "request handler: <num> conflict: product <id> is sold out",
+    "insufficient stock for product <id> requested=<num>"
+   ]
+  },
+  {
+   "id": 4,
+   "label": "db_connection",
+   "messages": 21,
+   "lines": 50,
+   "examples": [
+    "request handler: mongoose disconnected, server selection timed out after <num> ms (will retry)",
+    "request handler: MongoNetworkError: connection to <ip> closed (will retry)",
+    "MongoNetworkError: connection to <ip> closed during peak traffic"
+   ]
+  },
+  {
+   "id": 5,
+   "label": "event_loop_lag",
+   "messages": 25,
+   "lines": 55,
+   "examples": [
+    "worker: event loop lag p9<num>=<num> ms",
+    "eventloop blocked for <num> ms",
+    "worker: eventloop blocked for <num> ms (will retry)"
+   ]
+  },
+  {
+   "id": 6,
+   "label": null,
+   "messages": 7,
+   "lines": 22,
+   "examples": [
+    "upi collect request expired waiting for the acquirer",
+    "upi collect request expired waiting for the acquirer during peak traffic",
+    "request handler: upi collect request expired waiting for the acquirer"
+   ]
+  },
+  {
+   "id": 7,
+   "label": "out_of_memory",
+   "messages": 8,
+   "lines": 23,
+   "examples": [
+    "memory usage high rss=<num> MB heap nearly full (will retry)",
+    "request handler: memory usage high rss=<num> MB heap nearly full",
+    "memory usage high rss=<num> MB heap nearly full during peak traffic"
+   ]
+  },
+  {
+   "id": 8,
+   "label": null,
+   "messages": 9,
+   "lines": 27,
+   "examples": [
+    "container terminated with OOMKilled exit code <num> (will retry)",
+    "worker: container terminated with OOMKilled exit code <num> during peak traffic",
+    "worker: container terminated with OOMKilled exit code <num>"
+   ]
+  },
+  {
+   "id": 9,
+   "label": null,
+   "messages": 9,
+   "lines": 21,
+   "examples": [
+    "garbage collector cannot reclaim space, resident set at <num> MB",
+    "worker: garbage collector cannot reclaim space, resident set at <num> MB",
+    "garbage collector cannot reclaim space, resident set at <num> MB during peak traffic"
+   ]
+  },
+  {
+   "id": 10,
+   "label": null,
+   "messages": 8,
+   "lines": 26,
+   "examples": [
+    "worker: last item already taken by another shopper, cart <id> rejected during peak traffic",
+    "last item already taken by another shopper, cart <id> rejected",
+    "worker: last item already taken by another shopper, cart <id> rejected (will retry)"
+   ]
+  },
+  {
+   "id": 11,
+   "label": null,
+   "messages": 5,
+   "lines": 12,
+   "examples": [
+    "worker: reading the catalogue from mongo needed <num> ms, index may be missing during peak traffic",
+    "reading the catalogue from mongo needed <num> ms, index may be missing",
+    "request handler: reading the catalogue from mongo needed <num> ms, index may be missing"
+   ]
+  },
+  {
+   "id": 12,
+   "label": null,
+   "messages": 8,
+   "lines": 23,
+   "examples": [
+    "timed out while checking out a connection from the pool during peak traffic",
+    "request handler: timed out while checking out a connection from the pool",
+    "worker: timed out while checking out a connection from the pool (will retry)"
+   ]
+  },
+  {
+   "id": 13,
+   "label": null,
+   "messages": 14,
+   "lines": 40,
+   "examples": [
+    "mongo refused insert: available disk below minimum",
+    "request handler: mongo refused insert: available disk below minimum",
+    "request handler: ReplicaSetNoPrimary: no writable mongo member found"
+   ]
+  },
+  {
+   "id": 14,
+   "label": "slow_query",
+   "messages": 14,
+   "lines": 34,
+   "examples": [
+    "worker: slow query on collection products took <num> ms",
+    "aggregation pipeline running for <num> ms, performance degraded during peak traffic",
+    "worker: slow query on collection products took <num> ms during peak traffic"
+   ]
+  },
+  {
+   "id": 15,
+   "label": null,
+   "messages": 5,
+   "lines": 24,
+   "examples": [
+    "bot-like burst blocked by admission control during peak traffic",
+    "bot-like burst blocked by admission control",
+    "worker: bot-like burst blocked by admission control"
+   ]
+  },
+  {
+   "id": 16,
+   "label": "auth_failure",
+   "messages": 6,
+   "lines": 18,
+   "examples": [
+    "JsonWebTokenError: invalid signature (will retry)",
+    "request handler: JsonWebTokenError: invalid signature",
+    "worker: JsonWebTokenError: invalid signature"
+   ]
+  },
+  {
+   "id": 17,
+   "label": "out_of_memory",
+   "messages": 7,
+   "lines": 19,
+   "examples": [
+    "request handler: FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory",
+    "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory",
+    "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory during peak traffic"
+   ]
+  },
+  {
+   "id": 18,
+   "label": null,
+   "messages": 7,
+   "lines": 21,
+   "examples": [
+    "ENOSPC: no space left on device while writing log file (will retry)",
+    "request handler: ENOSPC: no space left on device while writing log file (will retry)",
+    "worker: ENOSPC: no space left on device while writing log file"
+   ]
+  },
+  {
+   "id": 19,
+   "label": "payment_timeout",
+   "messages": 6,
+   "lines": 15,
+   "examples": [
+    "request handler: payment gateway timeout after <num> ms for order <id>",
+    "payment gateway timeout after <num> ms for order <id>",
+    "worker: payment gateway timeout after <num> ms for order <id> (will retry)"
+   ]
+  },
+  {
+   "id": 20,
+   "label": null,
+   "messages": 7,
+   "lines": 17,
+   "examples": [
+    "request handler: CERT_HAS_EXPIRED while calling the image service during peak traffic",
+    "CERT_HAS_EXPIRED while calling the image service during peak traffic",
+    "CERT_HAS_EXPIRED while calling the image service (will retry)"
+   ]
+  },
+  {
+   "id": 21,
+   "label": "upstream_down",
+   "messages": 4,
+   "lines": 15,
+   "examples": [
+    "circuit breaker open for backend <ip> (will retry)",
+    "request handler: circuit breaker open for backend <ip> (will retry)",
+    "request handler: circuit breaker open for backend <ip>"
+   ]
+  },
+  {
+   "id": 22,
+   "label": null,
+   "messages": 9,
+   "lines": 31,
+   "examples": [
+    "request handler: write rejected because the filesystem ran out of room during peak traffic",
+    "request handler: write rejected because the filesystem ran out of room",
+    "write rejected because the filesystem ran out of room"
+   ]
+  },
+  {
+   "id": 23,
+   "label": null,
+   "messages": 9,
+   "lines": 23,
+   "examples": [
+    "service instance <ip> stopped responding to health checks (will retry)",
+    "worker: service instance <ip> stopped responding to health checks (will retry)",
+    "request handler: service instance <ip> stopped responding to health checks"
+   ]
+  },
+  {
+   "id": 24,
+   "label": null,
+   "messages": 7,
+   "lines": 17,
+   "examples": [
+    "no answer from the bank while charging order <id>",
+    "worker: no answer from the bank while charging order <id>",
+    "worker: no answer from the bank while charging order <id> during peak traffic"
+   ]
+  },
+  {
+   "id": 25,
+   "label": "payment_timeout",
+   "messages": 9,
+   "lines": 19,
+   "examples": [
+    "checkout failed: payment provider did not respond ETIMEDOUT (will retry)",
+    "worker: checkout failed: payment provider did not respond ETIMEDOUT",
+    "checkout failed: payment provider did not respond ETIMEDOUT"
+   ]
+  },
+  {
+   "id": 26,
+   "label": null,
+   "messages": 8,
+   "lines": 22,
+   "examples": [
+    "upload failed, disk is full on volume data during peak traffic",
+    "upload failed, disk is full on volume data (will retry)",
+    "upload failed, disk is full on volume data"
+   ]
+  },
+  {
+   "id": 27,
+   "label": null,
+   "messages": 8,
+   "lines": 18,
+   "examples": [
+    "worker: oversell prevented: reservation for <id> denied",
+    "oversell prevented: reservation for <id> denied (will retry)",
+    "request handler: oversell prevented: reservation for <id> denied"
+   ]
+  }
+ ],
+ "samples": [
+  {
+   "by": "cluster",
+   "level": "warn",
+   "text": "aggregation pipeline running for <num> ms, performance degraded",
+   "lines": 8,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "cluster",
+   "level": "warn",
+   "text": "node cannot process callbacks on time, delay <num> ms",
+   "lines": 7,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "cluster",
+   "level": "warn",
+   "text": "aggregation pipeline running for <num> ms, performance degraded during peak traffic",
+   "lines": 3,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "cluster",
+   "level": "warn",
+   "text": "aggregation pipeline running for <num> ms, performance degraded (will retry)",
+   "lines": 3,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "cluster",
+   "level": "warn",
+   "text": "request handler: aggregation pipeline running for <num> ms, performance degraded",
+   "lines": 2,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "cluster",
+   "level": "warn",
+   "text": "worker: node cannot process callbacks on time, delay <num> ms during peak traffic",
+   "lines": 2,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "cluster",
+   "level": "warn",
+   "text": "request handler: node cannot process callbacks on time, delay <num> ms",
+   "lines": 2,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "cluster",
+   "level": "warn",
+   "text": "worker: node cannot process callbacks on time, delay <num> ms",
+   "lines": 2,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "cluster",
+   "level": "warn",
+   "text": "worker: aggregation pipeline running for <num> ms, performance degraded during peak traffic",
+   "lines": 2,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "cluster",
+   "level": "warn",
+   "text": "worker: aggregation pipeline running for <num> ms, performance degraded",
+   "lines": 1,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "cluster",
+   "level": "warn",
+   "text": "request handler: node cannot process callbacks on time, delay <num> ms during peak traffic",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "cluster",
+   "level": "warn",
+   "text": "worker: node cannot process callbacks on time, delay <num> ms (will retry)",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "cluster",
+   "level": "warn",
+   "text": "node cannot process callbacks on time, delay <num> ms (will retry)",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "cluster",
+   "level": "warn",
+   "text": "node cannot process callbacks on time, delay <num> ms during peak traffic",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "info",
+   "text": "checkout finished, confirmation sent for <id>",
+   "lines": 183,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "llm",
+   "level": "info",
+   "text": "health probe succeeded in <num> ms",
+   "lines": 153,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "llm",
+   "level": "info",
+   "text": "handled /api/order ok after <num> ms",
+   "lines": 21,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "llm",
+   "level": "info",
+   "text": "handled /api/v1/create_bag ok after <num> ms",
+   "lines": 21,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "llm",
+   "level": "info",
+   "text": "handled /api/v1/bag/:id ok after <num> ms",
+   "lines": 18,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "llm",
+   "level": "info",
+   "text": "handled /api/v1/create_order ok after <num> ms",
+   "lines": 17,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "llm",
+   "level": "info",
+   "text": "handled /api/v1/products ok after <num> ms",
+   "lines": 16,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "llm",
+   "level": "info",
+   "text": "handled /api/products/search/:name ok after <num> ms",
+   "lines": 15,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "llm",
+   "level": "info",
+   "text": "handled /api/products ok after <num> ms",
+   "lines": 15,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "llm",
+   "level": "info",
+   "text": "handled /api/signin ok after <num> ms",
+   "lines": 14,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "llm",
+   "level": "info",
+   "text": "handled /api/add-to-cart ok after <num> ms",
+   "lines": 14,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "llm",
+   "level": "info",
+   "text": "handled /api/v1/guest ok after <num> ms",
+   "lines": 9,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "llm",
+   "level": "fatal",
+   "text": "container terminated with OOMKilled exit code <num>",
+   "lines": 9,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "upi collect request expired waiting for the acquirer",
+   "lines": 8,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "garbage collector cannot reclaim space, resident set at <num> MB",
+   "lines": 7,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: mongo refused insert: available disk below minimum",
+   "lines": 7,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "bot-like burst blocked by admission control during peak traffic",
+   "lines": 7,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "ReplicaSetNoPrimary: no writable mongo member found",
+   "lines": 7,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "write rejected because the filesystem ran out of room",
+   "lines": 7,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: write rejected because the filesystem ran out of room",
+   "lines": 7,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "secure connection aborted: x5<num> certificate is out of date",
+   "lines": 7,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "TLS handshake failed: certificate has expired for payments host",
+   "lines": 6,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "mongo refused insert: available disk below minimum",
+   "lines": 6,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "TokenExpiredError: jwt expired <num> seconds ago during peak traffic",
+   "lines": 6,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "last item already taken by another shopper, cart <id> rejected",
+   "lines": 6,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "bot-like burst blocked by admission control",
+   "lines": 6,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "upload failed, disk is full on volume data",
+   "lines": 6,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "TokenExpiredError: jwt expired <num> seconds ago",
+   "lines": 5,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "ENOSPC: no space left on device while writing log file (will retry)",
+   "lines": 5,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: ENOSPC: no space left on device while writing log file (will retry)",
+   "lines": 5,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "reading the catalogue from mongo needed <num> ms, index may be missing",
+   "lines": 5,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "timed out while checking out a connection from the pool",
+   "lines": 5,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "fatal",
+   "text": "container terminated with OOMKilled exit code <num> (will retry)",
+   "lines": 4,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: TLS handshake failed: certificate has expired for payments host",
+   "lines": 4,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: session credential could not be verified for /api/order",
+   "lines": 4,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: unable to verify the ssl certificate chain, validity period ended",
+   "lines": 4,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: last item already taken by another shopper, cart <id> rejected (will retry)",
+   "lines": 4,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "last item already taken by another shopper, cart <id> rejected during peak traffic",
+   "lines": 4,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "service instance <ip> stopped responding to health checks (will retry)",
+   "lines": 4,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "no answer from the bank while charging order <id>",
+   "lines": 4,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: oversell prevented: reservation for <id> denied",
+   "lines": 4,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "secure connection aborted: x5<num> certificate is out of date (will retry)",
+   "lines": 4,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "service instance <ip> stopped responding to health checks during peak traffic",
+   "lines": 4,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: timed out while checking out a connection from the pool",
+   "lines": 4,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: secure connection aborted: x5<num> certificate is out of date",
+   "lines": 4,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "ENOSPC: no space left on device while writing log file",
+   "lines": 4,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "write rejected because the filesystem ran out of room during peak traffic",
+   "lines": 4,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "cpu bound handler on /api/products/search/:name froze the server briefly",
+   "lines": 4,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "bot-like burst blocked by admission control (will retry)",
+   "lines": 4,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: TokenExpiredError: jwt expired <num> seconds ago (will retry)",
+   "lines": 4,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "fatal",
+   "text": "request handler: container terminated with OOMKilled exit code <num>",
+   "lines": 4,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: bot-like burst blocked by admission control",
+   "lines": 4,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: upload failed, disk is full on volume data",
+   "lines": 4,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: CERT_HAS_EXPIRED while calling the image service",
+   "lines": 4,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: garbage collector cannot reclaim space, resident set at <num> MB",
+   "lines": 4,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "no answer from the bank while charging order <id> during peak traffic",
+   "lines": 4,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: no answer from the bank while charging order <id>",
+   "lines": 4,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "unable to verify the ssl certificate chain, validity period ended",
+   "lines": 3,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: last item already taken by another shopper, cart <id> rejected during peak traffic",
+   "lines": 3,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: reading the catalogue from mongo needed <num> ms, index may be missing during peak traffic",
+   "lines": 3,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "session credential could not be verified for /api/add-to-cart",
+   "lines": 3,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: TLS handshake failed: certificate has expired for payments host (will retry)",
+   "lines": 3,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: CERT_HAS_EXPIRED while calling the image service during peak traffic",
+   "lines": 3,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: write rejected because the filesystem ran out of room during peak traffic",
+   "lines": 3,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "fatal",
+   "text": "worker: container terminated with OOMKilled exit code <num>",
+   "lines": 3,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "upload failed, disk is full on volume data (will retry)",
+   "lines": 3,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: last item already taken by another shopper, cart <id> rejected",
+   "lines": 3,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "no free db sockets left, request on /api/v1/guest must wait",
+   "lines": 3,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "service instance <ip> stopped responding to health checks",
+   "lines": 3,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "garbage collector cannot reclaim space, resident set at <num> MB during peak traffic",
+   "lines": 3,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: write rejected because the filesystem ran out of room",
+   "lines": 3,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "TLS handshake failed: certificate has expired for payments host during peak traffic",
+   "lines": 3,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "mongo refused insert: available disk below minimum during peak traffic",
+   "lines": 3,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: bot-like burst blocked by admission control",
+   "lines": 3,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: upload failed, disk is full on volume data (will retry)",
+   "lines": 3,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: ENOSPC: no space left on device while writing log file",
+   "lines": 3,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: timed out while checking out a connection from the pool during peak traffic",
+   "lines": 3,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "ReplicaSetNoPrimary: no writable mongo member found (will retry)",
+   "lines": 3,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: upi collect request expired waiting for the acquirer",
+   "lines": 3,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: oversell prevented: reservation for <id> denied",
+   "lines": 3,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: oversell prevented: reservation for <id> denied (will retry)",
+   "lines": 3,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "CERT_HAS_EXPIRED while calling the image service",
+   "lines": 3,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "session credential could not be verified for /api/products during peak traffic",
+   "lines": 3,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "timed out while checking out a connection from the pool (will retry)",
+   "lines": 3,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "oversell prevented: reservation for <id> denied",
+   "lines": 3,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "last item already taken by another shopper, cart <id> rejected (will retry)",
+   "lines": 3,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: timed out while checking out a connection from the pool",
+   "lines": 3,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: upi collect request expired waiting for the acquirer (will retry)",
+   "lines": 3,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: service instance <ip> stopped responding to health checks during peak traffic",
+   "lines": 3,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: TokenExpiredError: jwt expired <num> seconds ago during peak traffic",
+   "lines": 3,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: write rejected because the filesystem ran out of room (will retry)",
+   "lines": 3,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: mongo refused insert: available disk below minimum during peak traffic",
+   "lines": 3,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "upi collect request expired waiting for the acquirer (will retry)",
+   "lines": 3,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "every replica refused the connection, returning <num> on /api/add-to-cart during peak traffic",
+   "lines": 2,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: ReplicaSetNoPrimary: no writable mongo member found",
+   "lines": 2,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: TLS handshake failed: certificate has expired for payments host (will retry)",
+   "lines": 2,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "fatal",
+   "text": "worker: container terminated with OOMKilled exit code <num> during peak traffic",
+   "lines": 2,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "unable to verify the ssl certificate chain, validity period ended during peak traffic",
+   "lines": 2,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: garbage collector cannot reclaim space, resident set at <num> MB",
+   "lines": 2,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: no answer from the bank while charging order <id>",
+   "lines": 2,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "upload failed, disk is full on volume data during peak traffic",
+   "lines": 2,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: TLS handshake failed: certificate has expired for payments host during peak traffic",
+   "lines": 2,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: cpu bound handler on /api/v1/products froze the server briefly",
+   "lines": 2,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: every replica refused the connection, returning <num> on /api/products/search/:name",
+   "lines": 2,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: service instance <ip> stopped responding to health checks (will retry)",
+   "lines": 2,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: service instance <ip> stopped responding to health checks",
+   "lines": 2,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: secure connection aborted: x5<num> certificate is out of date (will retry)",
+   "lines": 2,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: request quota used up, rejecting <ip> for <num> seconds",
+   "lines": 2,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "database host <ip> is not answering, giving up on /api/add-to-cart (will retry)",
+   "lines": 2,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: cpu bound handler on /api/order froze the server briefly",
+   "lines": 2,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: request quota used up, rejecting <ip> for <num> seconds (will retry)",
+   "lines": 2,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "upi collect request expired waiting for the acquirer during peak traffic",
+   "lines": 2,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: timed out while checking out a connection from the pool (will retry)",
+   "lines": 2,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "cpu bound handler on /api/products froze the server briefly",
+   "lines": 2,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "fatal",
+   "text": "request handler: container terminated with OOMKilled exit code <num> during peak traffic",
+   "lines": 2,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: request quota used up, rejecting <ip> for <num> seconds during peak traffic",
+   "lines": 2,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: no free db sockets left, request on /api/products must wait",
+   "lines": 2,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: service instance <ip> stopped responding to health checks (will retry)",
+   "lines": 2,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: mongo refused insert: available disk below minimum",
+   "lines": 2,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: last item already taken by another shopper, cart <id> rejected (will retry)",
+   "lines": 2,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "database host <ip> is not answering, giving up on /api/add-to-cart during peak traffic",
+   "lines": 2,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "CERT_HAS_EXPIRED while calling the image service during peak traffic",
+   "lines": 2,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "CERT_HAS_EXPIRED while calling the image service (will retry)",
+   "lines": 2,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: upi collect request expired waiting for the acquirer during peak traffic",
+   "lines": 2,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "no free db sockets left, request on /api/v1/create_bag must wait",
+   "lines": 2,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: reading the catalogue from mongo needed <num> ms, index may be missing",
+   "lines": 2,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: TokenExpiredError: jwt expired <num> seconds ago",
+   "lines": 2,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: TokenExpiredError: jwt expired <num> seconds ago (will retry)",
+   "lines": 2,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: unable to verify the ssl certificate chain, validity period ended during peak traffic",
+   "lines": 2,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "mongo refused insert: available disk below minimum (will retry)",
+   "lines": 2,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: CERT_HAS_EXPIRED while calling the image service",
+   "lines": 2,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: unable to verify the ssl certificate chain, validity period ended",
+   "lines": 2,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: secure connection aborted: x5<num> certificate is out of date during peak traffic",
+   "lines": 2,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: secure connection aborted: x5<num> certificate is out of date (will retry)",
+   "lines": 2,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: write rejected because the filesystem ran out of room (will retry)",
+   "lines": 2,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "every replica refused the connection, returning <num> on /api/products/search/:name during peak traffic",
+   "lines": 2,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: upload failed, disk is full on volume data during peak traffic",
+   "lines": 2,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: timed out while checking out a connection from the pool (will retry)",
+   "lines": 2,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: oversell prevented: reservation for <id> denied during peak traffic",
+   "lines": 2,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: ENOSPC: no space left on device while writing log file (will retry)",
+   "lines": 2,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request quota used up, rejecting <ip> for <num> seconds",
+   "lines": 2,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: secure connection aborted: x5<num> certificate is out of date during peak traffic",
+   "lines": 2,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: database host <ip> is not answering, giving up on /api/v1/create_bag",
+   "lines": 2,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: service instance <ip> stopped responding to health checks",
+   "lines": 2,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: database host <ip> is not answering, giving up on /api/products",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "database host <ip> is not answering, giving up on /api/v1/guest during peak traffic",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "timed out while checking out a connection from the pool during peak traffic",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "database host <ip> is not answering, giving up on /api/signin during peak traffic",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: every replica refused the connection, returning <num> on /api/signin",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "no free db sockets left, request on /api/signin must wait during peak traffic",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "database host <ip> is not answering, giving up on /api/v1/create_bag",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: database host <ip> is not answering, giving up on /api/products",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "every replica refused the connection, returning <num> on /api/signin (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: database host <ip> is not answering, giving up on /api/v1/products during peak traffic",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: garbage collector cannot reclaim space, resident set at <num> MB (will retry)",
+   "lines": 1,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "no free db sockets left, request on /api/order must wait",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: cpu bound handler on /api/signin froze the server briefly",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: secure connection aborted: x5<num> certificate is out of date",
+   "lines": 1,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "garbage collector cannot reclaim space, resident set at <num> MB (will retry)",
+   "lines": 1,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "every replica refused the connection, returning <num> on /api/signin during peak traffic",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: every replica refused the connection, returning <num> on /api/add-to-cart",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: cpu bound handler on /api/v1/create_order froze the server briefly",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "session credential could not be verified for /api/products",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "TokenExpiredError: jwt expired <num> seconds ago (will retry)",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: request quota used up, rejecting <ip> for <num> seconds during peak traffic",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: cpu bound handler on /api/v1/create_bag froze the server briefly",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "secure connection aborted: x5<num> certificate is out of date during peak traffic",
+   "lines": 1,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: service instance <ip> stopped responding to health checks during peak traffic",
+   "lines": 1,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "oversell prevented: reservation for <id> denied (will retry)",
+   "lines": 1,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "every replica refused the connection, returning <num> on /api/v1/products during peak traffic",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: write rejected because the filesystem ran out of room during peak traffic",
+   "lines": 1,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: upload failed, disk is full on volume data during peak traffic",
+   "lines": 1,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: no answer from the bank while charging order <id> during peak traffic",
+   "lines": 1,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "every replica refused the connection, returning <num> on /api/v1/products",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: no free db sockets left, request on /api/order must wait",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "no free db sockets left, request on /api/products/search/:name must wait (will retry)",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "every replica refused the connection, returning <num> on /api/v1/bag/:id (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: session credential could not be verified for /api/v1/bag/:id",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "no free db sockets left, request on /api/v1/create_order must wait (will retry)",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: TokenExpiredError: jwt expired <num> seconds ago during peak traffic",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: ENOSPC: no space left on device while writing log file",
+   "lines": 1,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: last item already taken by another shopper, cart <id> rejected",
+   "lines": 1,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: no answer from the bank while charging order <id> (will retry)",
+   "lines": 1,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "write rejected because the filesystem ran out of room (will retry)",
+   "lines": 1,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: no free db sockets left, request on /api/v1/guest must wait",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "database host <ip> is not answering, giving up on /api/v1/products during peak traffic",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "no free db sockets left, request on /api/add-to-cart must wait",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "every replica refused the connection, returning <num> on /api/add-to-cart",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "oversell prevented: reservation for <id> denied during peak traffic",
+   "lines": 1,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: unable to verify the ssl certificate chain, validity period ended during peak traffic",
+   "lines": 1,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "cpu bound handler on /api/signin froze the server briefly",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: no free db sockets left, request on /api/v1/bag/:id must wait (will retry)",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: database host <ip> is not answering, giving up on /api/add-to-cart (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: ReplicaSetNoPrimary: no writable mongo member found during peak traffic",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: every replica refused the connection, returning <num> on /api/products (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "every replica refused the connection, returning <num> on /api/v1/guest during peak traffic",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: CERT_HAS_EXPIRED while calling the image service (will retry)",
+   "lines": 1,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "fatal",
+   "text": "request handler: container terminated with OOMKilled exit code <num> (will retry)",
+   "lines": 1,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "session credential could not be verified for /api/v1/create_order",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "database host <ip> is not answering, giving up on /api/products/search/:name",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: session credential could not be verified for /api/order (will retry)",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: session credential could not be verified for /api/v1/create_order during peak traffic",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: cpu bound handler on /api/signin froze the server briefly",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "no free db sockets left, request on /api/products must wait (will retry)",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: unable to verify the ssl certificate chain, validity period ended (will retry)",
+   "lines": 1,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: garbage collector cannot reclaim space, resident set at <num> MB during peak traffic",
+   "lines": 1,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "ENOSPC: no space left on device while writing log file during peak traffic",
+   "lines": 1,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: TLS handshake failed: certificate has expired for payments host",
+   "lines": 1,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: database host <ip> is not answering, giving up on /api/v1/bag/:id (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "session credential could not be verified for /api/v1/guest",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: database host <ip> is not answering, giving up on /api/order (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: database host <ip> is not answering, giving up on /api/v1/create_order",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "no free db sockets left, request on /api/add-to-cart must wait (will retry)",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: cpu bound handler on /api/products/search/:name froze the server briefly",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: ReplicaSetNoPrimary: no writable mongo member found",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: no free db sockets left, request on /api/signin must wait during peak traffic",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: every replica refused the connection, returning <num> on /api/add-to-cart during peak traffic",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: upload failed, disk is full on volume data",
+   "lines": 1,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: no free db sockets left, request on /api/order must wait (will retry)",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "session credential could not be verified for /api/order",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: every replica refused the connection, returning <num> on /api/v1/bag/:id (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: upi collect request expired waiting for the acquirer",
+   "lines": 1,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "session credential could not be verified for /api/v1/products (will retry)",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "ReplicaSetNoPrimary: no writable mongo member found during peak traffic",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "database host <ip> is not answering, giving up on /api/v1/bag/:id",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "cpu bound handler on /api/add-to-cart froze the server briefly",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: no answer from the bank while charging order <id> during peak traffic",
+   "lines": 1,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: garbage collector cannot reclaim space, resident set at <num> MB (will retry)",
+   "lines": 1,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "database host <ip> is not answering, giving up on /api/v1/products (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "every replica refused the connection, returning <num> on /api/v1/products (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "no free db sockets left, request on /api/v1/bag/:id must wait",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "every replica refused the connection, returning <num> on /api/products/search/:name",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: session credential could not be verified for /api/products/search/:name",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: session credential could not be verified for /api/v1/create_bag during peak traffic",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "no free db sockets left, request on /api/add-to-cart must wait during peak traffic",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: database host <ip> is not answering, giving up on /api/products during peak traffic",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: no free db sockets left, request on /api/order must wait",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: cpu bound handler on /api/v1/guest froze the server briefly",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "every replica refused the connection, returning <num> on /api/v1/guest (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "no free db sockets left, request on /api/products must wait",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: cpu bound handler on /api/order froze the server briefly during peak traffic",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "fatal",
+   "text": "container terminated with OOMKilled exit code <num> during peak traffic",
+   "lines": 1,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: session credential could not be verified for /api/v1/create_order",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: oversell prevented: reservation for <id> denied (will retry)",
+   "lines": 1,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "reading the catalogue from mongo needed <num> ms, index may be missing during peak traffic",
+   "lines": 1,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "every replica refused the connection, returning <num> on /api/v1/create_order (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request quota used up, rejecting <ip> for <num> seconds (will retry)",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: request quota used up, rejecting <ip> for <num> seconds",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "worker: garbage collector cannot reclaim space, resident set at <num> MB during peak traffic",
+   "lines": 1,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "cpu bound handler on /api/v1/create_order froze the server briefly (will retry)",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: TLS handshake failed: certificate has expired for payments host during peak traffic",
+   "lines": 1,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "unable to verify the ssl certificate chain, validity period ended (will retry)",
+   "lines": 1,
+   "predicted": "certificate_expired",
+   "truth": "certificate_expired"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: mongo refused insert: available disk below minimum (will retry)",
+   "lines": 1,
+   "predicted": "disk_full",
+   "truth": "disk_full"
+  },
+  {
+   "by": "llm",
+   "level": "fatal",
+   "text": "worker: container terminated with OOMKilled exit code <num> (will retry)",
+   "lines": 1,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: database host <ip> is not answering, giving up on /api/add-to-cart during peak traffic",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "worker: ReplicaSetNoPrimary: no writable mongo member found (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: no free db sockets left, request on /api/v1/products must wait during peak traffic",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "request handler: cpu bound handler on /api/signin froze the server briefly during peak traffic",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: database host <ip> is not answering, giving up on /api/v1/products",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "llm",
+   "level": "warn",
+   "text": "reading the catalogue from mongo needed <num> ms, index may be missing (will retry)",
+   "lines": 1,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "request handler: every replica refused the connection, returning <num> on /api/v1/create_order",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "llm",
+   "level": "error",
+   "text": "database host <ip> is not answering, giving up on /api/v1/create_order (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "info",
+   "text": "order placed successfully orderId=<id>",
+   "lines": 178,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "regex",
+   "level": "info",
+   "text": "mongoose connected to database",
+   "lines": 145,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "regex",
+   "level": "info",
+   "text": "request completed /api/order status=<num> latencyMs=<num>",
+   "lines": 26,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "regex",
+   "level": "info",
+   "text": "request completed /api/v1/bag/:id status=<num> latencyMs=<num>",
+   "lines": 23,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "regex",
+   "level": "info",
+   "text": "request completed /api/v1/guest status=<num> latencyMs=<num>",
+   "lines": 21,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "regex",
+   "level": "info",
+   "text": "request completed /api/products/search/:name status=<num> latencyMs=<num>",
+   "lines": 19,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "regex",
+   "level": "info",
+   "text": "request completed /api/v1/create_order status=<num> latencyMs=<num>",
+   "lines": 18,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "regex",
+   "level": "info",
+   "text": "request completed /api/v1/products status=<num> latencyMs=<num>",
+   "lines": 18,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "regex",
+   "level": "info",
+   "text": "request completed /api/add-to-cart status=<num> latencyMs=<num>",
+   "lines": 17,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "regex",
+   "level": "info",
+   "text": "request completed /api/products status=<num> latencyMs=<num>",
+   "lines": 17,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "regex",
+   "level": "info",
+   "text": "request completed /api/signin status=<num> latencyMs=<num>",
+   "lines": 17,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "regex",
+   "level": "info",
+   "text": "request completed /api/v1/create_bag status=<num> latencyMs=<num>",
+   "lines": 13,
+   "predicted": "normal",
+   "truth": "normal"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "eventloop blocked for <num> ms",
+   "lines": 7,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> too many requests from client <ip> during peak traffic",
+   "lines": 7,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "insufficient stock for product <id> requested=<num>",
+   "lines": 6,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: memory usage high rss=<num> MB heap nearly full",
+   "lines": 6,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "payment gateway timeout after <num> ms for order <id>",
+   "lines": 6,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "fatal",
+   "text": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory",
+   "lines": 6,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "db_error ECONNREFUSED <ip> during peak traffic",
+   "lines": 6,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "db_slow operation=find durationMs=<num>",
+   "lines": 6,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> too many requests from client <ip>",
+   "lines": 6,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "circuit breaker open for backend <ip>",
+   "lines": 6,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "mongoose disconnected, server selection timed out after <num> ms",
+   "lines": 6,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: checkout failed: payment provider did not respond ETIMEDOUT",
+   "lines": 5,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "memory usage high rss=<num> MB heap nearly full",
+   "lines": 5,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "<num> bad gateway: backend <ip> unavailable",
+   "lines": 5,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: db_slow operation=find durationMs=<num>",
+   "lines": 5,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> conflict: product <id> is sold out during peak traffic",
+   "lines": 5,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "db pool waiting queue length=<num>",
+   "lines": 5,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: event loop lag p9<num>=<num> ms",
+   "lines": 4,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: slow query on collection products took <num> ms",
+   "lines": 4,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: <num> conflict: product <id> is sold out",
+   "lines": 4,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: <num> too many requests from client <ip>",
+   "lines": 4,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "JsonWebTokenError: invalid signature (will retry)",
+   "lines": 4,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: payment gateway timeout after <num> ms for order <id>",
+   "lines": 4,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: circuit breaker open for backend <ip> (will retry)",
+   "lines": 4,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "regex",
+   "level": "fatal",
+   "text": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory during peak traffic",
+   "lines": 4,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: <num> bad gateway: backend <ip> unavailable",
+   "lines": 4,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: checkout failed: payment provider did not respond ETIMEDOUT",
+   "lines": 4,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "JsonWebTokenError: invalid signature",
+   "lines": 4,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: event loop lag p9<num>=<num> ms",
+   "lines": 4,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "db pool waiting queue length=<num> during peak traffic",
+   "lines": 4,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: db pool waiting queue length=<num>",
+   "lines": 4,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "MongoServerSelectionError: connection pool exhausted, <num> requests waiting",
+   "lines": 4,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "memory usage high rss=<num> MB heap nearly full (will retry)",
+   "lines": 3,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "db_slow operation=find durationMs=<num> during peak traffic",
+   "lines": 3,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> unauthorized: invalid auth token on /api/v1/create_bag (will retry)",
+   "lines": 3,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: MongoNetworkError: connection to <ip> closed (will retry)",
+   "lines": 3,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> conflict: product <id> is sold out (will retry)",
+   "lines": 3,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "MongoNetworkError: connection to <ip> closed during peak traffic",
+   "lines": 3,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "fatal",
+   "text": "request handler: FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory",
+   "lines": 3,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: JsonWebTokenError: invalid signature",
+   "lines": 3,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "db_slow operation=find durationMs=<num> (will retry)",
+   "lines": 3,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: JsonWebTokenError: invalid signature",
+   "lines": 3,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "circuit breaker open for backend <ip> (will retry)",
+   "lines": 3,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "insufficient stock for product <id> requested=<num> (will retry)",
+   "lines": 3,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "slow query on collection products took <num> ms",
+   "lines": 3,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "mongoose disconnected, server selection timed out after <num> ms (will retry)",
+   "lines": 3,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: <num> too many requests from client <ip> during peak traffic",
+   "lines": 3,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: db_slow operation=find durationMs=<num> during peak traffic",
+   "lines": 3,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "JsonWebTokenError: invalid signature during peak traffic",
+   "lines": 3,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: db_slow operation=find durationMs=<num> during peak traffic",
+   "lines": 3,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "slow query on collection products took <num> ms (will retry)",
+   "lines": 3,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "event loop lag p9<num>=<num> ms",
+   "lines": 3,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: MongoNetworkError: connection to <ip> closed",
+   "lines": 3,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: <num> bad gateway: backend <ip> unavailable",
+   "lines": 3,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: <num> too many requests from client <ip> during peak traffic",
+   "lines": 3,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: MongoNetworkError: connection to <ip> closed",
+   "lines": 3,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> conflict: product <id> is sold out",
+   "lines": 3,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: <num> conflict: product <id> is sold out",
+   "lines": 2,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: db pool waiting queue length=<num> during peak traffic",
+   "lines": 2,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: eventloop blocked for <num> ms (will retry)",
+   "lines": 2,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: insufficient stock for product <id> requested=<num> during peak traffic",
+   "lines": 2,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> unauthorized: invalid auth token on /api/v1/create_bag",
+   "lines": 2,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "memory usage high rss=<num> MB heap nearly full during peak traffic",
+   "lines": 2,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "rate limit exceeded for <ip> on /api/v1/guest",
+   "lines": 2,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: MongoServerSelectionError: connection pool exhausted, <num> requests waiting during peak traffic",
+   "lines": 2,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: db_error ECONNREFUSED <ip> during peak traffic",
+   "lines": 2,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "db pool waiting queue length=<num> (will retry)",
+   "lines": 2,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: mongoose disconnected, server selection timed out after <num> ms",
+   "lines": 2,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "eventloop blocked for <num> ms (will retry)",
+   "lines": 2,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: MongoNetworkError: connection to <ip> closed during peak traffic",
+   "lines": 2,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: memory usage high rss=<num> MB heap nearly full during peak traffic",
+   "lines": 2,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: db pool waiting queue length=<num> (will retry)",
+   "lines": 2,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: <num> conflict: product <id> is sold out (will retry)",
+   "lines": 2,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: circuit breaker open for backend <ip>",
+   "lines": 2,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: rate limit exceeded for <ip> on /api/order (will retry)",
+   "lines": 2,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: db_slow operation=find durationMs=<num> (will retry)",
+   "lines": 2,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "event loop lag p9<num>=<num> ms (will retry)",
+   "lines": 2,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: MongoServerSelectionError: connection pool exhausted, <num> requests waiting during peak traffic",
+   "lines": 2,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: insufficient stock for product <id> requested=<num>",
+   "lines": 2,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: memory usage high rss=<num> MB heap nearly full",
+   "lines": 2,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "fatal",
+   "text": "worker: FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory",
+   "lines": 2,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: eventloop blocked for <num> ms",
+   "lines": 2,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: db_slow operation=find durationMs=<num>",
+   "lines": 2,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: <num> bad gateway: backend <ip> unavailable during peak traffic",
+   "lines": 2,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: checkout failed: payment provider did not respond ETIMEDOUT (will retry)",
+   "lines": 2,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: <num> conflict: product <id> is sold out during peak traffic",
+   "lines": 2,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "insufficient stock for product <id> requested=<num> during peak traffic",
+   "lines": 2,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: memory usage high rss=<num> MB heap nearly full during peak traffic",
+   "lines": 2,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: checkout failed: payment provider did not respond ETIMEDOUT during peak traffic",
+   "lines": 2,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: payment gateway timeout after <num> ms for order <id>",
+   "lines": 2,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: MongoServerSelectionError: connection pool exhausted, <num> requests waiting (will retry)",
+   "lines": 2,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "MongoNetworkError: connection to <ip> closed",
+   "lines": 2,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: MongoServerSelectionError: connection pool exhausted, <num> requests waiting",
+   "lines": 2,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "fatal",
+   "text": "request handler: FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory (will retry)",
+   "lines": 2,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: event loop lag p9<num>=<num> ms during peak traffic",
+   "lines": 2,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: mongoose disconnected, server selection timed out after <num> ms during peak traffic",
+   "lines": 2,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "MongoNetworkError: connection to <ip> closed (will retry)",
+   "lines": 2,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: insufficient stock for product <id> requested=<num> during peak traffic",
+   "lines": 2,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: MongoServerSelectionError: connection pool exhausted, <num> requests waiting (will retry)",
+   "lines": 2,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "eventloop blocked for <num> ms during peak traffic",
+   "lines": 2,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "event loop lag p9<num>=<num> ms during peak traffic",
+   "lines": 2,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: db_error ECONNREFUSED <ip>",
+   "lines": 2,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: insufficient stock for product <id> requested=<num> (will retry)",
+   "lines": 2,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "checkout failed: payment provider did not respond ETIMEDOUT during peak traffic",
+   "lines": 2,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "MongoServerSelectionError: connection pool exhausted, <num> requests waiting (will retry)",
+   "lines": 2,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "rate limit exceeded for <ip> on /api/products (will retry)",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: mongoose disconnected, server selection timed out after <num> ms (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> unauthorized: invalid auth token on /api/signin (will retry)",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "db_error ECONNREFUSED <ip> (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: slow query on collection products took <num> ms during peak traffic",
+   "lines": 1,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: slow query on collection products took <num> ms during peak traffic",
+   "lines": 1,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "checkout failed: payment provider did not respond ETIMEDOUT (will retry)",
+   "lines": 1,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: payment gateway timeout after <num> ms for order <id> (will retry)",
+   "lines": 1,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "checkout failed: payment provider did not respond ETIMEDOUT",
+   "lines": 1,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: mongoose disconnected, server selection timed out after <num> ms during peak traffic",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: rate limit exceeded for <ip> on /api/v1/guest",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: rate limit exceeded for <ip> on /api/v1/guest (will retry)",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: db_error ECONNREFUSED <ip> (will retry)",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "rate limit exceeded for <ip> on /api/signin",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: rate limit exceeded for <ip> on /api/products/search/:name (will retry)",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: <num> too many requests from client <ip>",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: rate limit exceeded for <ip> on /api/v1/create_bag",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: <num> unauthorized: invalid auth token on /api/products (will retry)",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: <num> unauthorized: invalid auth token on /api/v1/guest during peak traffic",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "fatal",
+   "text": "worker: FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory (will retry)",
+   "lines": 1,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: <num> too many requests from client <ip> (will retry)",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: checkout failed: payment provider did not respond ETIMEDOUT during peak traffic",
+   "lines": 1,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> unauthorized: invalid auth token on /api/add-to-cart during peak traffic",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: rate limit exceeded for <ip> on /api/add-to-cart",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: insufficient stock for product <id> requested=<num>",
+   "lines": 1,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: db_slow operation=find durationMs=<num> (will retry)",
+   "lines": 1,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> unauthorized: invalid auth token on /api/v1/products",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: eventloop blocked for <num> ms (will retry)",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: <num> bad gateway: backend <ip> unavailable (will retry)",
+   "lines": 1,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: <num> unauthorized: invalid auth token on /api/signin",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: slow query on collection products took <num> ms",
+   "lines": 1,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: <num> unauthorized: invalid auth token on /api/v1/guest (will retry)",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: eventloop blocked for <num> ms",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: db pool waiting queue length=<num> (will retry)",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "fatal",
+   "text": "worker: FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory during peak traffic",
+   "lines": 1,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: eventloop blocked for <num> ms during peak traffic",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: <num> conflict: product <id> is sold out (will retry)",
+   "lines": 1,
+   "predicted": "stock_conflict",
+   "truth": "stock_conflict"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: <num> unauthorized: invalid auth token on /api/v1/create_order",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: event loop lag p9<num>=<num> ms (will retry)",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "rate limit exceeded for <ip> on /api/v1/create_bag",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: db pool waiting queue length=<num> during peak traffic",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: rate limit exceeded for <ip> on /api/v1/bag/:id",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: payment gateway timeout after <num> ms for order <id> during peak traffic",
+   "lines": 1,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "rate limit exceeded for <ip> on /api/products/search/:name",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: slow query on collection products took <num> ms (will retry)",
+   "lines": 1,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> unauthorized: invalid auth token on /api/products/search/:name during peak traffic",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> unauthorized: invalid auth token on /api/v1/guest (will retry)",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: <num> unauthorized: invalid auth token on /api/v1/create_bag",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: db pool waiting queue length=<num>",
+   "lines": 1,
+   "predicted": "pool_exhausted",
+   "truth": "pool_exhausted"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "rate limit exceeded for <ip> on /api/v1/create_bag during peak traffic",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "<num> bad gateway: backend <ip> unavailable (will retry)",
+   "lines": 1,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "<num> bad gateway: backend <ip> unavailable during peak traffic",
+   "lines": 1,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "rate limit exceeded for <ip> on /api/add-to-cart",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: slow query on collection products took <num> ms (will retry)",
+   "lines": 1,
+   "predicted": "slow_query",
+   "truth": "slow_query"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "payment gateway timeout after <num> ms for order <id> during peak traffic",
+   "lines": 1,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> unauthorized: invalid auth token on /api/v1/guest",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> unauthorized: invalid auth token on /api/v1/create_order",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: memory usage high rss=<num> MB heap nearly full (will retry)",
+   "lines": 1,
+   "predicted": "out_of_memory",
+   "truth": "out_of_memory"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: JsonWebTokenError: invalid signature (will retry)",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: <num> unauthorized: invalid auth token on /api/order (will retry)",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: mongoose disconnected, server selection timed out after <num> ms",
+   "lines": 1,
+   "predicted": "db_connection",
+   "truth": "db_connection"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: event loop lag p9<num>=<num> ms during peak traffic",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: <num> unauthorized: invalid auth token on /api/products",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "worker: <num> bad gateway: backend <ip> unavailable during peak traffic",
+   "lines": 1,
+   "predicted": "upstream_down",
+   "truth": "upstream_down"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> too many requests from client <ip> (will retry)",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: <num> too many requests from client <ip> (will retry)",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "worker: rate limit exceeded for <ip> on /api/add-to-cart (will retry)",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: eventloop blocked for <num> ms during peak traffic",
+   "lines": 1,
+   "predicted": "event_loop_lag",
+   "truth": "event_loop_lag"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: <num> unauthorized: invalid auth token on /api/v1/create_order",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  },
+  {
+   "by": "regex",
+   "level": "error",
+   "text": "request handler: checkout failed: payment provider did not respond ETIMEDOUT (will retry)",
+   "lines": 1,
+   "predicted": "payment_timeout",
+   "truth": "payment_timeout"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "request handler: rate limit exceeded for <ip> on /api/signin (will retry)",
+   "lines": 1,
+   "predicted": "rate_limited",
+   "truth": "rate_limited"
+  },
+  {
+   "by": "regex",
+   "level": "warn",
+   "text": "<num> unauthorized: invalid auth token on /api/v1/create_order (will retry)",
+   "lines": 1,
+   "predicted": "auth_failure",
+   "truth": "auth_failure"
+  }
+ ],
+ "prediction": {
+  "incidents": 30,
+  "predicted": 28,
+  "alerts": 36,
+  "false_alarms": 8,
+  "recall": 0.933,
+  "precision": 0.778,
+  "median_lead_s": 87.1,
+  "rule": "3 matching warnings within 90 s",
+  "recent": [
+   {
+    "service": "flutterzon-backend",
+    "problem": "event_loop_lag",
+    "at": 15474.735,
+    "warnings": 3
+   },
+   {
+    "service": "myntra-backend",
+    "problem": "event_loop_lag",
+    "at": 15896.334,
+    "warnings": 3
+   },
+   {
+    "service": "flutterzon-backend",
+    "problem": "pool_exhausted",
+    "at": 16308.346,
+    "warnings": 3
+   },
+   {
+    "service": "myntra-backend",
+    "problem": "event_loop_lag",
+    "at": 16621.519,
+    "warnings": 3
+   },
+   {
+    "service": "flutterzon-backend",
+    "problem": "out_of_memory",
+    "at": 17072.175,
+    "warnings": 3
+   },
+   {
+    "service": "flutterzon-backend",
+    "problem": "slow_query",
+    "at": 17814.559,
+    "warnings": 3
+   },
+   {
+    "service": "myntra-backend",
+    "problem": "event_loop_lag",
+    "at": 18832.221,
+    "warnings": 3
+   },
+   {
+    "service": "flutterzon-backend",
+    "problem": "slow_query",
+    "at": 19214.236,
+    "warnings": 3
+   }
+  ]
+ },
+ "real_logs": {
+  "lines": 3851,
+  "unique_messages": 32,
+  "regex": {
+   "unmatched": 100,
+   "normal": 3742,
+   "auth_failure": 9
+  }
+ }
+}

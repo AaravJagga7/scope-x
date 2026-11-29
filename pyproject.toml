@@ -56,6 +56,9 @@ dev = [
     "ruff>=0.3.0",
     "mypy>=1.9.0",
 ]
+logintel = [
+    "sentence-transformers>=3.0.0",
+]
 bayesian = [
     "torch>=2.2.0",
     "gpytorch>=1.11",

@@ -33,6 +33,10 @@ RUN_DIR = BASE_DIR / ".storefront"
 DB_FILE = RUN_DIR / "testbed.db"
 LOG_FILE = RUN_DIR / "services.log"
 LEGACY_PID_FILE = BASE_DIR / ".services.pid"
+SAGA_FILES = {
+    name: RUN_DIR / f"saga_{part}.db"
+    for name, part in (("CHECKOUT_SAGA_DB", "checkout"), ("PAYMENT_SAGA_DB", "payment"), ("ORDER_SAGA_DB", "order"))
+}
 
 #: First of six consecutive ports. Override when another program already uses 8001-8006.
 PORT_BASE = int(os.getenv("SCOPEX_TESTBED_PORT_BASE", "8001"))
@@ -134,6 +138,8 @@ class Testbed:
                 # Lets the drop test reset the drop item's stock to a known baseline.
                 "INVENTORY_ADMIN_ENABLED": "true",
                 "LOG_LEVEL": "WARNING",
+                # Crash-safe checkout records live beside the testbed database and reset with it.
+                **{name: str(path) for name, path in SAGA_FILES.items()},
                 # Tracing exporters are not available locally.
                 "OTEL_TRACES_EXPORTER": "none",
             }
@@ -201,6 +207,8 @@ class Testbed:
 
             RUN_DIR.mkdir(exist_ok=True)
             DB_FILE.unlink(missing_ok=True)
+            for path in SAGA_FILES.values():
+                path.unlink(missing_ok=True)
             env = self._env(cfg)
             log_fp = open(LOG_FILE, "a")  # noqa: SIM115 - handle owned by child processes
             timeline: list[dict[str, Any]] = []

@@ -35,6 +35,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
+import uuid
 from collections import deque
 from dataclasses import asdict
 from pathlib import Path
@@ -351,6 +352,8 @@ class FlutterzonLink:
     async def _fz(self, method: str, path: str, body: dict[str, Any] | None, auth: bool) -> tuple[int, float, Any]:
         assert self._client is not None
         headers = {"x-auth-token": self._user_token} if auth and self._user_token else {}
+        # Marks the Lab's own checks in Flutterzon's logs, so the live log view can hide them.
+        headers["x-request-id"] = f"scopex-probe-{uuid.uuid4().hex}"
         t0 = time.perf_counter()
         try:
             r = await self._client.request(method, FLUTTERZON_URL + path, json=body, headers=headers, timeout=15.0)

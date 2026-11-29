@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import Column, Float, Integer, String
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from services.common.database import Base, create_db_engine, get_db_pool_size, get_session_factory
@@ -30,6 +31,16 @@ class InventoryRecord(Base):
     product_id = Column(String(64), primary_key=True, index=True)
     available_qty = Column(Integer, nullable=False, default=0)
     reserved_qty = Column(Integer, nullable=False, default=0)
+
+
+class InventorySaga(Base):
+    """What inventory did for one checkout key: held -> sold | released, or rejected."""
+
+    __tablename__ = "inventory_sagas"
+
+    key = Column(String(80), primary_key=True)
+    state = Column(String(16), nullable=False)
+    items_json = Column(String(4000), nullable=False)
 
 
 class InventoryHold(Base):
@@ -349,6 +360,71 @@ def deduct_inventory(
         db.commit()
         logger.info("Deducted %d inventory line items", len(request.items))
         return ReservationResponse(success=True, reserved_items=request.items)
+
+
+# ---------------------------------------------------------------------------
+# Idempotent steps for the crash-safe checkout (formal/CheckoutSaga.tla)
+# ---------------------------------------------------------------------------
+
+
+def _saga_reserve(db: Session, key: str, items: list[InventoryItem]) -> str:
+    """All items or none, together with the key's record, in one transaction."""
+    existing = db.get(InventorySaga, key)
+    if existing:
+        return existing.state
+    body = json.dumps([i.model_dump() for i in items])
+    try:
+        # The primary key is claimed first, so a concurrent duplicate cannot reserve too.
+        db.add(InventorySaga(key=key, state="held", items_json=body))
+        db.flush()
+        if all(_reserve_atomic(db, i.product_id, i.quantity) for i in items):
+            db.commit()
+            return "held"
+        db.rollback()
+        db.add(InventorySaga(key=key, state="rejected", items_json=body))
+        db.commit()
+        return "rejected"
+    except IntegrityError:  # a concurrent duplicate claimed this key
+        db.rollback()
+        winner = db.get(InventorySaga, key)
+        if winner is None:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="Retry this step") from None
+        return winner.state
+
+
+def _saga_finish(db: Session, key: str, new_state: str) -> str:
+    """held -> sold or released; only the caller that wins the transition moves stock."""
+    record = db.get(InventorySaga, key)
+    if record is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Nothing was reserved for this key")
+    won = (
+        db.query(InventorySaga)
+        .filter(InventorySaga.key == key, InventorySaga.state == "held")
+        .update({InventorySaga.state: new_state}, synchronize_session=False)
+    )
+    if won:
+        for item in json.loads(record.items_json):
+            if new_state == "released":
+                _return_to_available(db, item["product_id"], item["quantity"])
+            else:
+                db.query(InventoryRecord).filter(InventoryRecord.product_id == item["product_id"]).update(
+                    {InventoryRecord.reserved_qty: InventoryRecord.reserved_qty - item["quantity"]},
+                    synchronize_session=False,
+                )
+    db.commit()
+    db.expire_all()
+    return db.get(InventorySaga, key).state
+
+
+@app.post("/inventory/sagas/{key}/{action}")
+def inventory_saga_step(
+    key: str, action: str, request: HoldItemsRequest, db: Session = Depends(get_db_session)
+) -> dict[str, str]:
+    if action == "reserve":
+        return {"state": _saga_reserve(db, key, request.items)}
+    if action in ("commit", "release"):
+        return {"state": _saga_finish(db, key, "sold" if action == "commit" else "released")}
+    raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Unknown step")
 
 
 # ---------------------------------------------------------------------------

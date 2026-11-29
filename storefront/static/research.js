@@ -221,5 +221,137 @@ window.BZResearch = function ({ api, esc, view, C, every }) {
     try { show((await api("/api/lab/transfer")).result); } catch (e) { bad("#tr-out", e); }
   }
 
-  return { thesisPage, mapPage, advisorPage, predictPage, transferPage };
+  // ------------------------------------------------------------ verified checkout
+  async function formalPage() {
+    view.innerHTML = `<section class="card"><h2>Can the checkout lose money? <span class="label-chip model">model checked</span></h2>
+      <p class="muted small">The checkout was written down in TLA+ and the TLC checker tried every ordering of steps, crashes and lost messages, within small limits.</p><div id="fm-body"><div class="muted small">Loading…</div></div></section>
+      <section class="card"><div class="card-head"><div><h2>Now on the real code <span class="label-chip live">runs now</span></h2><div class="muted small">Runs the fault-injection tests: lost requests, lost replies, crashes and duplicates against the actual services, in process.</div></div>
+      <div class="head-actions"><button class="btn" id="fm-run">Run the fault tests</button></div></div><div id="fm-run-out"></div></section>`;
+    $("#fm-run").addEventListener("click", async (ev) => {
+      ev.target.disabled = true;
+      $("#fm-run-out").innerHTML = `<div class="notice">Injecting faults…</div>`;
+      try {
+        const r = await post("/api/lab/formal/replay");
+        const random = r.results.filter((t) => t.test.includes("random_faults")), rest = r.results.filter((t) => !t.test.includes("random_faults"));
+        const words = (t) => t.replace(/^test_/, "").replace(/_/g, " ");
+        $("#fm-run-out").innerHTML = `<div class="notice ${r.ok ? "good" : "bad"}"><b>${r.results.filter((t) => t.outcome === "PASSED").length} of ${r.results.length} tests passed.</b></div>
+          <table class="t"><tr><th>Scenario</th><th>Result</th></tr>${rest.map((t) => `<tr><td>${esc(words(t.test))}</td><td><span class="fz-chip ${t.outcome === "PASSED" ? "ok" : "violated"}">${t.outcome.toLowerCase()}</span></td></tr>`).join("")}
+          <tr><td>New checkout, random faults, three buyers and two units</td><td>${random.filter((t) => t.outcome === "PASSED").length} / ${random.length} random runs passed</td></tr></table>
+          <p class="tiny muted">The two “original checkout” tests pass when the bug is reproduced.</p>`;
+      } catch (e) { bad("#fm-run-out", e); } finally { ev.target.disabled = false; }
+    });
+    let d;
+    try { d = await api("/api/lab/formal"); } catch (e) { bad("#fm-body", e); return; }
+    if (!$("#fm-body")) return;
+    const ACTION = { "Initial predicate": "Start", ReserveAtomic: "Stock reserved", ReserveCheck: "Stock checked", ReserveWrite: "Stock written", Pay: "Payment step", PublishOrder: "Order queued", Deduct: "Stock deducted", Consume: "Order saved", LoseQueued: "Queued order lost", Retry: "Customer retries" };
+    const values = (state, name) => {
+      const line = state.split("\n").find((l) => l.startsWith(`/\\ ${name} = `));
+      return line ? line.slice(line.indexOf("= ") + 2).replace(/o(\d) :> /g, "buyer $1: ").replace(/ @@ /g, ", ").replace(/[()"]/g, "") : "–";
+    };
+    const row = (c) => `<tr><td>${esc(c.question)}</td><td>${c.holds ? '<span class="fz-chip ok">holds</span>' : '<span class="fz-chip violated">violated</span>'}</td><td class="tiny muted">${(c.distinct_states || 0).toLocaleString()} states</td></tr>`;
+    const group = (title, pick, note) => `<div class="panel"><h3>${title}</h3><table class="t">${d.checks.filter((c) => pick(c.id)).map(row).join("")}</table>${note ? `<div class="tiny muted">${note}</div>` : ""}</div>`;
+    const traces = d.checks.filter((c) => c.id.startsWith("naive") && !c.holds);
+    $("#fm-body").innerHTML = group("Original checkout", (i) => i.startsWith("naive"))
+      + group("Repaired checkout", (i) => i === "saga-safety" || i === "saga-liveness", "Safety: never two charges, never oversold, a finished order is paid once, a cancelled one is refunded with stock returned.")
+      + group("Checks on the check (these should be violated)", (i) => i.startsWith("saga-reaches") || i.startsWith("mutant"), "They show success and cancellation are really reachable, and that removing duplicate protection is detected.")
+      + `<div class="panel"><h3>Replay a failure, step by step</h3><select id="fm-trace" aria-label="Failure">${traces.map((c, i) => `<option value="${i}">${esc(c.question)}</option>`).join("")}</select><div id="fm-steps" class="scroll-x"></div></div>
+      <p class="tiny muted">${esc(d.label)}. Limits and exclusions are listed in <code>formal/README.md</code>.</p>`;
+    const show = () => {
+      const c = traces[Number($("#fm-trace").value)];
+      $("#fm-steps").innerHTML = `<table class="t"><tr><th>#</th><th>What happens</th><th>Next step</th><th>Charges</th><th>Stock free</th><th>Reserved</th><th>Orders saved</th><th>Faults</th></tr>
+        ${c.trace.map((s, i) => `<tr><td>${i + 1}</td><td><b>${esc(ACTION[s.action] || s.action)}</b></td>${["pc", "charges", "available", "reserved", "placed", "faults"].map((n) => `<td class="tiny">${esc(values(s.state, n))}</td>`).join("")}</tr>`).join("")}</table>`;
+    };
+    $("#fm-trace").addEventListener("change", show);
+    show();
+  }
+
+  // ------------------------------------------------------------ log intelligence
+  // Real log lines from both apps, refreshed every second.
+  function liveLogs() {
+    let cursor = "", busy = false, rows = [], paused = false;
+    const nice = (s) => esc(String(s).replace(/_/g, " "));
+    const chip = { ok: "ok", warn: "warn", problem: "violated", change: "" };
+    function draw() {
+      const box = $("#lv-rows"); if (!box) return;
+      const site = $("#lv-site").value, quiet = $("#lv-quiet").checked, only = $("#lv-problems").checked;
+      const shown = rows.filter((e) => (!site || e.service.startsWith(site)) && !(quiet && (e.probe || e.static) && e.severity === "ok") && !(only && e.severity === "ok")).slice(0, 120);
+      box.innerHTML = shown.length ? `<table class="t"><tr><th>Time</th><th>Site</th><th>Label</th><th>What happened</th><th></th></tr>${shown.map((e) => `<tr class="lv-${e.severity}"><td class="tiny">${e.ts ? new Date(e.ts).toLocaleTimeString() : "–"}</td>
+        <td class="tiny">${e.service.startsWith("myntra") ? "Myntra" : "Flutterzon"} :${e.port}</td><td><span class="fz-chip ${chip[e.severity]}">${nice(e.label)}</span></td><td class="tiny"><code>${esc(e.text)}</code></td>
+        <td>${e.severity === "ok" || e.severity === "change" || e.text.includes("→") ? "" : `<button class="lv-ask" data-i="${rows.indexOf(e)}">Ask AI</button>`}</td></tr>`).join("")}</table>`
+        : `<div class="muted small">Nothing yet. Browse either website, or change something on the Inject page.</div>`;
+      // Early warning: the same problem three times within a minute on one site.
+      const recent = {}, now = Date.now();
+      rows.forEach((e) => { if ((e.severity === "problem" || e.severity === "warn") && e.ts && now - new Date(e.ts) < 60000) { const k = `${e.service.split("-")[0]}: ${e.label}`; recent[k] = (recent[k] || 0) + 1; } });
+      const alerts = Object.entries(recent).filter(([, n]) => n >= 3);
+      $("#lv-alerts").innerHTML = alerts.map(([k, n]) => `<div class="notice bad"><b>Warning:</b> ${nice(k)} × ${n} in the last minute</div>`).join("");
+    }
+    async function tick() {
+      if (busy || paused) return; busy = true;
+      try {
+        const d = await api(`/api/lab/logs/live?cursor=${encodeURIComponent(cursor)}`);
+        if (!$("#lv-rows")) return;
+        cursor = JSON.stringify(d.cursor);
+        const fresh = d.entries.slice().reverse();
+        rows = fresh.concat(rows).slice(0, 600);
+        const down = d.backends.filter((b) => !b.up);
+        $("#lv-backends").innerHTML = d.backends.map((b) => `<span class="fz-chip ${b.up ? "ok" : "violated"}">${b.service.split("-")[0]} :${b.port} ${b.up ? "up" : "DOWN"}</span>`).join(" ")
+          + (down.length ? `<div class="notice bad"><b>${down.length} backend(s) not responding.</b> A stopped process writes no log line, so this comes from a direct check.</div>` : "");
+        if (fresh.length || !rows.length) draw();
+      } catch (e) { bad("#lv-rows", e); } finally { busy = false; }
+    }
+    $("#lv-pause").addEventListener("click", (ev) => { paused = !paused; ev.target.textContent = paused ? "Resume" : "Pause"; });
+    ["#lv-site", "#lv-quiet", "#lv-problems"].forEach((id) => $(id).addEventListener("change", draw));
+    $("#lv-rows").addEventListener("click", (ev) => {
+      const b = ev.target.closest(".lv-ask"); if (!b) return;
+      const e = rows[Number(b.dataset.i)]; if (!e) return;
+      $("#lg-line").value = e.text; $("#lg-go").click(); $("#lg-line").scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    every(tick, 1000);
+    tick();
+  }
+
+  async function logsPage() {
+    view.innerHTML = `<section class="card"><div class="card-head"><div><h2>Live from your websites <span class="label-chip live">real logs</span></h2>
+        <div class="muted small">New lines from Flutterzon and Myntra, about a second after they happen. Labelled on this laptop from status codes and timings.</div></div>
+        <div class="head-actions"><select id="lv-site" aria-label="Site"><option value="">Both sites</option><option value="flutterzon">Flutterzon</option><option value="myntra">Myntra</option></select><button class="btn" id="lv-pause">Pause</button></div></div>
+      <label class="tiny"><input type="checkbox" id="lv-quiet" checked> hide healthy automatic checks and page files</label> &nbsp; <label class="tiny"><input type="checkbox" id="lv-problems"> only warnings, problems and changes</label>
+      <div id="lv-backends" style="margin:8px 0"></div><div id="lv-alerts"></div><div id="lv-rows" class="scroll-x lv-box"><div class="muted small">Connecting…</div></div></section>
+      <section class="card"><h2>Try a log line <span class="label-chip live">runs now</span></h2>
+      <p class="muted small">Regex first, then similarity to known examples (BERT), then a Groq LLM. If it reaches the LLM, numbers, addresses and IDs are masked before the line is sent to Groq. Do not paste real secrets.</p>
+      <div class="inline-form"><label class="field" style="flex:1;min-width:240px"><label for="lg-line">Log line</label><input id="lg-line" maxlength="500" value="write rejected because the filesystem ran out of room"></label><button class="btn" id="lg-go">Classify</button></div><div id="lg-one"></div></section>
+      <section class="card"><h2>How well the three stages do <span class="label-chip model">synthetic logs</span></h2><div id="lg-body"><div class="muted small">Loading…</div></div></section>`;
+    const name = (s) => esc(String(s || "unclassified").replace(/_/g, " "));
+    const WAY = { regex: "regex rule", cluster: "BERT + DBSCAN cluster", similarity: "similar to a known example", llm: "Groq LLM", unclassified: "not classified" };
+    $("#lg-go").addEventListener("click", async (ev) => {
+      ev.target.disabled = true;
+      $("#lg-one").innerHTML = `<div class="notice">Classifying… (loading the model takes a few seconds)</div>`;
+      try {
+        const r = await post("/api/lab/logs/classify", { line: $("#lg-line").value });
+        $("#lg-one").innerHTML = `<div class="notice ${r.label === "unknown" ? "bad" : "good"}"><b>${name(r.label)}</b> · decided by ${WAY[r.by] || esc(r.by)}${r.nearest ? ` · closest known: “${esc(r.nearest)}”` : ""}${r.error ? ` · ${esc(r.error)}` : ""}</div>`;
+      } catch (e) { bad("#lg-one", e); } finally { ev.target.disabled = false; }
+    });
+    liveLogs();
+    let d;
+    try { d = await api("/api/lab/logs"); } catch (e) { bad("#lg-body", e); return; }
+    if (!$("#lg-body")) return;
+    const p = d.prediction, h = d.handled_by, real = d.real_logs || {};
+    $("#lg-body").innerHTML = `<p class="small">${d.lines.toLocaleString()} test lines (${d.unique_messages} distinct after masking). “New wordings” are phrasings that no rule, tuning step or LLM example ever saw.</p>
+      <div class="scroll-x"><table class="t"><tr><th>Stages used</th><th>Lines labelled</th><th>Correct when labelled</th><th>Correct overall</th><th>Correct on new wordings</th></tr>
+        ${d.stages.map((s) => `<tr><td>${esc(s.name)}</td><td>${pct(s.coverage)}</td><td>${pct(s.precision)}</td><td><b>${pct(s.accuracy)}</b></td><td>${pct(s.unseen_accuracy)}</td></tr>`).join("")}</table></div>
+      <div class="th-head">${["regex", "cluster", "llm", "unclassified"].map((k) => `<div class="th-stat"><div class="n">${h[k] || 0}</div><div class="l">lines handled by ${WAY[k]}</div></div>`).join("")}</div>
+      <p class="tiny muted">LLM: ${esc(d.llm.model || "–")}, ${d.llm.unique_messages} distinct messages in ${d.llm.requests} requests (${(d.llm.tokens || 0).toLocaleString()} tokens)${d.llm.error ? ` · ${esc(d.llm.error)}` : ""}. Embeddings: ${esc(d.embedding_model)}. DBSCAN eps ${d.eps}, chosen on separate development logs.</p>
+      <div class="panel"><h3>Early warning</h3><p class="small">Rule: ${esc(p.rule)}. Predicted <b>${p.predicted} of ${p.incidents}</b> simulated failures, with ${p.false_alarms} false alarms out of ${p.alerts} alerts; median warning ${p.median_lead_s} seconds ahead.</p>
+        <p class="tiny muted">The build-up before each failure was put into the synthetic logs on purpose, so this shows the predictor can pick it up, not that real failures give this much notice.</p></div>
+      <div class="panel"><h3>What each stage decided</h3><select id="lg-by" aria-label="Stage"><option value="cluster">BERT + DBSCAN</option><option value="llm">Groq LLM</option><option value="regex">Regex</option></select><div id="lg-rows" class="scroll-x"></div></div>
+      <div class="panel"><h3>Your apps' own log files</h3><p class="small">${(real.lines || 0).toLocaleString()} lines, ${real.unique_messages || 0} distinct. Regex only: ${Object.entries(real.regex || {}).map(([k, v]) => `${name(k)} ${v}`).join(" · ")}.</p><p class="tiny muted">No correct answers exist for these, so no accuracy is claimed. They were not sent to Groq.</p></div>
+      <p class="tiny muted">${esc(d.label)}. The same author wrote the log templates and the rules, which flatters the results. Reproduce: <code>python scripts/run_log_pipeline.py</code>.</p>`;
+    const rows = () => {
+      const by = $("#lg-by").value;
+      $("#lg-rows").innerHTML = `<table class="t"><tr><th>Message (masked)</th><th>Predicted</th><th>Truth</th><th>Lines</th></tr>${d.samples.filter((s) => s.by === by).slice(0, 40).map((s) => `<tr><td class="tiny"><code>${esc(s.text)}</code></td><td><span class="fz-chip ${s.predicted === s.truth ? "ok" : "violated"}">${name(s.predicted)}</span></td><td class="tiny">${name(s.truth)}</td><td>${s.lines}</td></tr>`).join("")}</table>`;
+    };
+    $("#lg-by").addEventListener("change", rows);
+    rows();
+  }
+
+  return { logsPage, formalPage, thesisPage, mapPage, advisorPage, predictPage, transferPage };
 };

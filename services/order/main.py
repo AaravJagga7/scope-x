@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import random
 import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -14,12 +15,14 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import Column, DateTime, Float, String, Text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from services.common.database import Base, create_db_engine, get_db_pool_size, get_session_factory
 from services.common.logging import setup_logger
 from services.common.messaging import BROKER, QUEUE_NAME
 from services.common.metrics import PrometheusMiddleware, instrument_db_pool, metrics_endpoint
+from services.common.saga_store import SagaStore
 from services.common.tracing import setup_tracer, trace_router, trace_span
 
 SERVICE_NAME = "order-service"
@@ -222,6 +225,37 @@ async def create_order(
         created_at=now.isoformat(),
         items=request.items,
     )
+
+
+# Idempotent, durable order step for the crash-safe checkout (formal/CheckoutSaga.tla):
+# the order is in the database before the caller hears "created".
+DECISIONS = SagaStore("ORDER_SAGA_DB", ".storefront/saga_order.db")
+
+
+@app.post("/orders/sagas/{key}")
+def saga_order(key: str, request: CreateOrderRequest, db: Session = Depends(get_db_session)) -> dict[str, str]:
+    rejected = random.random() < float(os.getenv("ORDER_REJECT_RATE", "0.0"))
+    order_id = f"ord_{key}"[:64]
+    decision = DECISIONS.first_write(key, {"state": "rejected" if rejected else "created", "order_id": order_id})
+    if decision["state"] == "created":
+        # merge() makes a repeat harmless, and repairs a crash between the decision and the write.
+        record = OrderRecord(
+            id=order_id,
+            cart_id=request.cart_id,
+            user_id=request.user_id,
+            total_amount=request.total_amount,
+            currency=request.currency,
+            status="CONFIRMED",
+            items_json=json.dumps([item.model_dump() for item in request.items]),
+        )
+        try:
+            db.merge(record)
+            db.commit()
+        except IntegrityError:  # a concurrent duplicate wrote the same order first
+            db.rollback()
+            if db.get(OrderRecord, order_id) is None:
+                raise
+    return {"state": decision["state"], "order_id": order_id}
 
 
 @app.get("/orders/{order_id}", response_model=OrderResponse)

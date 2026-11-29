@@ -9,6 +9,8 @@ import asyncio
 import hmac
 import json
 import os
+import re
+import sys
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -23,7 +25,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from storefront import real_repository, scaling
+from storefront import jobs, real_repository, scaling
 from storefront.catalog import CATEGORIES, PRODUCTS_BY_ID, search
 from storefront.drop import run_drop
 from storefront.flutterzon_link import FlutterzonLink
@@ -87,7 +89,7 @@ app = FastAPI(title="Bazaaro", lifespan=lifespan)
 LAB_TOKEN = os.getenv("LAB_TOKEN", "")
 _PROTECTED_PREFIXES = ("/api/testbed/apply", "/api/lab/slo", "/api/lab/tests", "/api/lab/shield/",
                        "/api/flutterzon/mirror", "/api/inject/", "/api/inject-chaos", "/api/ai-summary",
-                       "/api/lab/transfer")
+                       "/api/lab/transfer", "/api/lab/formal", "/api/lab/logs")
 
 
 @app.middleware("http")
@@ -548,6 +550,67 @@ async def flutterzon_status() -> dict[str, Any]:
     return await flutterzon.status(slo.p95_ms, slo.error_pct)
 
 
+@app.get("/api/lab/formal")
+def lab_formal() -> dict[str, Any]:
+    """Model-checking results saved by scripts/run_model_check.py."""
+    try:
+        return json.loads((REPO_DIR / "data" / "formal_summary.json").read_text())
+    except (OSError, ValueError) as exc:
+        raise HTTPException(404, "No results yet: run python scripts/run_model_check.py") from exc
+
+
+@app.post("/api/lab/formal/replay")
+async def lab_formal_replay() -> dict[str, Any]:
+    """Runs the fault-injection tests on the real checkout code, now, and reports each result."""
+    command = [sys.executable, "-m", "pytest", "tests/test_checkout_saga.py", "-v", "-p", "no:warnings", "--no-header"]
+    try:
+        done = await jobs.run(command, REPO_DIR)
+    except TimeoutError as exc:
+        raise HTTPException(504, f"Fault tests did not finish: {exc}") from exc
+    results = re.findall(r"::(\S+) (PASSED|FAILED|ERROR)", done["stdout"])
+    if not results:
+        raise HTTPException(500, f"Fault tests did not run: {(done['stderr'] or done['stdout'])[-300:]}")
+    return {"ok": done["returncode"] == 0, "results": [{"test": t, "outcome": o} for t, o in results]}
+
+
+@app.get("/api/lab/logs")
+def lab_logs() -> dict[str, Any]:
+    """Log pipeline results saved by scripts/run_log_pipeline.py (synthetic logs)."""
+    try:
+        return json.loads((REPO_DIR / "data" / "logintel_summary.json").read_text())
+    except (OSError, ValueError) as exc:
+        raise HTTPException(404, "No results yet: run python scripts/run_log_pipeline.py") from exc
+
+
+@app.get("/api/lab/logs/live")
+async def lab_logs_live(cursor: str = "") -> dict[str, Any]:
+    """New lines from the two apps' own log files, labelled locally."""
+    from scopex.logintel import live
+
+    try:
+        offsets = json.loads(cursor) if cursor else {}
+    except ValueError as exc:
+        raise HTTPException(422, "cursor must be JSON") from exc
+    return live.read(offsets if isinstance(offsets, dict) else {})
+
+
+@app.post("/api/lab/logs/classify")
+async def lab_logs_classify(body: dict[str, Any]) -> dict[str, Any]:
+    """Classifies one pasted line (regex, then similarity, then Groq with the line masked)."""
+    line = str(body.get("line", "")).strip()[:500]
+    if not line:
+        raise HTTPException(422, "line is required")
+    try:
+        # One argument, "--line=...", so a line starting with "-" cannot be read as an option.
+        done = await jobs.run([sys.executable, "scripts/run_log_pipeline.py", f"--line={line}"], REPO_DIR, 90.0)
+    except TimeoutError as exc:
+        raise HTTPException(504, str(exc)) from exc
+    out = next((x for x in done["stdout"].splitlines() if x.startswith("RESULT ")), None)
+    if out is None:
+        raise HTTPException(500, f"Classifier failed: {done['stderr'][-300:]}")
+    return json.loads(out[7:])
+
+
 class MirrorBody(BaseModel):
     enabled: bool
 
@@ -813,7 +876,7 @@ async def lab_transfer_run() -> dict[str, Any]:
         raise HTTPException(409, "A load test is already running.")
     async with _transfer_lock:
         try:
-            return await run_in_threadpool(transfer.run_isolated)
+            return await transfer.run_isolated()
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(502, f"Transfer probe failed (are both apps running?): {exc}") from exc
 

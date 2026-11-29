@@ -20,6 +20,7 @@ from typing import Any
 import httpx
 
 from livelab.load import testdata
+from storefront import jobs
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 OUT_FILE = BASE_DIR / "data" / "transfer_summary.json"
@@ -167,14 +168,14 @@ def run(repeats: int = 2) -> dict[str, Any]:
     return result
 
 
-def run_isolated(timeout: float = 900.0) -> dict[str, Any]:
+async def run_isolated(timeout: float = 900.0) -> dict[str, Any]:
     """Runs the probe in a clean interpreter so the caller's event loop and logging cannot skew it."""
     command = [sys.executable, "-m", "storefront.transfer"]
     if shutil.which("caffeinate"):  # macOS: keep the machine awake while measuring
         command = ["caffeinate", "-dims", *command]
-    done = subprocess.run(command, cwd=BASE_DIR, capture_output=True, text=True, timeout=timeout)
-    if done.returncode != 0:
-        raise RuntimeError((done.stderr.strip().splitlines() or ["probe failed"])[-1][-300:])
+    done = await jobs.run(command, BASE_DIR, timeout)
+    if done["returncode"] != 0:
+        raise RuntimeError((done["stderr"].strip().splitlines() or ["probe failed"])[-1][-300:])
     return json.loads(OUT_FILE.read_text())
 
 

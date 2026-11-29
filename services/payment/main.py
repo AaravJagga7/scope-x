@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from services.common.logging import setup_logger
 from services.common.metrics import PrometheusMiddleware, metrics_endpoint
+from services.common.saga_store import SagaStore
 from services.common.tracing import setup_tracer, trace_router, trace_span
 
 SERVICE_NAME = "payment-service"
@@ -102,6 +103,41 @@ async def process_payment(request: PaymentRequest, raw_req: Request) -> PaymentR
             amount=request.amount,
             currency=request.currency,
         )
+
+
+# Idempotent steps for the crash-safe checkout (formal/CheckoutSaga.tla). Simulated gateway:
+# the stored record *is* the charge.
+CHARGES = SagaStore("PAYMENT_SAGA_DB", ".storefront/saga_payment.db")
+
+
+class SagaAmount(BaseModel):
+    amount: float = Field(gt=0)
+
+
+@app.post("/payment/sagas/{key}/charge")
+async def saga_charge(key: str, request: SagaAmount) -> dict[str, str]:
+    if get_latency_ms() > 0:
+        await asyncio.sleep(get_latency_ms() / 1000.0)
+    declined = random.random() < get_failure_rate()
+    record = CHARGES.first_write(
+        key,
+        {
+            "state": "declined" if declined else "ok",
+            "amount": request.amount,
+            "transaction_id": f"txn_{uuid.uuid4().hex[:12]}",
+        },
+    )
+    if record["amount"] != request.amount:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Key already used for another amount")
+    return {"state": record["state"], "transaction_id": record["transaction_id"]}
+
+
+@app.post("/payment/sagas/{key}/refund")
+def saga_refund(key: str, request: SagaAmount) -> dict[str, str]:
+    record = CHARGES.move(key, "state", "ok", {"state": "refunded"})
+    if record is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="No charge for this key")
+    return {"state": record["state"]}
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 """Checkout Service for SCOPE-X orchestrating the end-to-end checkout workflow."""
 
+import asyncio
+import contextlib
 import os
 import uuid
 from collections.abc import AsyncGenerator
@@ -7,9 +9,10 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, Header, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
+from services.checkout import saga
 from services.common.logging import setup_logger
 from services.common.metrics import PrometheusMiddleware, metrics_endpoint
 from services.common.tracing import (
@@ -59,8 +62,24 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         PAYMENT_SERVICE_URL,
         ORDER_SERVICE_URL,
     )
+    recovery = asyncio.create_task(_recovery_loop())
     yield
+    recovery.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await recovery
     logger.info("Checkout Service shutting down...")
+
+
+async def _recovery_loop() -> None:
+    """Finishes checkouts interrupted by a crash or an unanswered call."""
+    interval = float(os.getenv("CHECKOUT_RECOVERY_SECONDS", "2"))
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+                await _orchestrator(client).recover()
+        except Exception as exc:  # noqa: BLE001 - keep recovering after transient errors
+            logger.warning("Saga recovery failed: %s", exc)
 
 
 app = FastAPI(title="Checkout Service", lifespan=lifespan)
@@ -132,6 +151,47 @@ async def get_trace_by_id(trace_id: str) -> dict[str, Any]:
         "formatted_tree": format_trace_tree(trace_id, spans),
         "spans": spans,
     }
+
+
+def _orchestrator(client: httpx.AsyncClient) -> saga.Orchestrator:
+    return saga.Orchestrator(client, INVENTORY_SERVICE_URL, PAYMENT_SERVICE_URL, ORDER_SERVICE_URL)
+
+
+@app.post("/checkout/saga")
+async def process_checkout_saga(
+    request: CheckoutRequest,
+    response: Response,
+    idempotency_key: str = Header(min_length=8, max_length=60, pattern="^[A-Za-z0-9_-]+$"),
+) -> dict[str, Any]:
+    """Crash-safe checkout. Repeat the call with the same ``Idempotency-Key`` as often as
+    needed: 200 = finished (done or aborted), 202 = still being completed."""
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+        orchestrator = _orchestrator(client)
+        state = saga.LOG.get(idempotency_key)
+        try:
+            if state is None:  # first time: take a snapshot of the cart
+                cart = await client.post(f"{CART_SERVICE_URL}/cart/{request.cart_id}/validate")
+                if cart.status_code != status.HTTP_200_OK:
+                    raise HTTPException(cart.status_code, detail=f"Cart validation failed: {cart.text}")
+                data = cart.json()
+                if not data.get("items") or float(data.get("total_amount", 0)) <= 0:
+                    raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Cart is empty")
+            else:
+                data = {"items": state["items"], "total_amount": state["amount"]}
+            orchestrator.begin(
+                idempotency_key, request.cart_id, request.user_id, data["items"], float(data["total_amount"])
+            )
+        except saga.KeyConflict as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        except httpx.RequestError as exc:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Cart unavailable: {exc}") from exc
+        result = await orchestrator.advance(idempotency_key)
+        if result["pc"] == "done":
+            with contextlib.suppress(httpx.HTTPError):  # best effort, safe to miss
+                await client.delete(f"{CART_SERVICE_URL}/cart/{request.cart_id}")
+    if result["pc"] not in saga.FINAL:
+        response.status_code = status.HTTP_202_ACCEPTED
+    return {"key": idempotency_key, "status": result["pc"], "total_amount": result["amount"]}
 
 
 @app.post("/checkout", response_model=CheckoutResponse, status_code=status.HTTP_200_OK)

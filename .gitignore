@@ -88,3 +88,5 @@ data/livelab/prometheus/
 .myntra_*.log
 data/livelab/
 .livelab/
+# TLA+ model checker download
+.tools/

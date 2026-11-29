@@ -71,6 +71,8 @@
     advisor: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3Z"/>',
     predict: '<path d="M3 3v18h18"/><path d="M6 18 20 4"/><circle cx="10" cy="11" r="1.3"/><circle cx="16" cy="13" r="1.3"/>',
     transfer: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>',
+    formal: '<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+    logs: '<path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/>',
   };
   const icon = (name, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
   const PAGES = [
@@ -83,6 +85,8 @@
     { id: "ai", hash: "#/ai", label: "AI summary", title: "AI diagnosis", sub: "Ask an AI to read the live metrics and explain, in plain English, what is going wrong right now and what to change." },
     { id: "sites", hash: "#/sites", label: "Monitored sites", title: "Monitored websites", sub: "Server-side monitoring (from Prometheus via the monitor) for every website: the Amazon clone (Flutterzon) and the Myntra clone. Switch sites to compare." },
     { id: "math", hash: "#/math", label: "How it works", title: "The maths behind SCOPE-X", sub: "Z3 (SMT), the CEGIS verification loop, constraint learning, Bayesian search and boundary bisection — each explained, with this project's real learned constraints and verification run shown live." },
+    { id: "formal", hash: "#/formal", label: "Verified checkout", title: "Verified checkout", sub: "A model-checked checkout: the flaws found in the original, the repair, and fault tests on the real code." },
+    { id: "logs", hash: "#/logs", label: "Log intelligence", title: "Log intelligence", sub: "Spot problems in logs with regex rules, then BERT embeddings with DBSCAN clustering, then a few-shot LLM for what is left." },
     { id: "thesis", hash: "#/thesis", label: "Relearn after change", title: "Relearning after a change", sub: "The research question: after an infrastructure change, does reusing old knowledge need fewer experiments than starting again? Simulated, over many seeds, including where it fails." },
     { id: "map", hash: "#/map", label: "Boundary map", title: "Live boundary map", sub: "Change the system and watch the safe/violating boundary being found again, experiment by experiment." },
     { id: "advisor", hash: "#/advisor", label: "Capacity advisor", title: "Capacity advisor", sub: "From expected traffic to the cheapest measured configuration, checked in model and then on the testbed." },
@@ -1917,7 +1921,7 @@ ${F("11 · Symbols", `
 
   // ------------------------------------------------------------------ router
   const R = window.BZResearch({ api, esc, view, C, every });
-  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage], ai: ["ai", aiPage], sites: ["sites", sitesPage], math: ["math", mathPage], thesis: ["thesis", R.thesisPage], map: ["map", R.mapPage], advisor: ["advisor", R.advisorPage], predict: ["predict", R.predictPage], transfer: ["transfer", R.transferPage], story: ["story", storyPage], results: ["results", resultsPage], arch: ["arch", archPage] };
+  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage], ai: ["ai", aiPage], sites: ["sites", sitesPage], math: ["math", mathPage], logs: ["logs", R.logsPage], formal: ["formal", R.formalPage], thesis: ["thesis", R.thesisPage], map: ["map", R.mapPage], advisor: ["advisor", R.advisorPage], predict: ["predict", R.predictPage], transfer: ["transfer", R.transferPage], story: ["story", storyPage], results: ["results", resultsPage], arch: ["arch", archPage] };
   async function route() {
     const parts = (location.hash || "#/").slice(1).split("?")[0].split("/").filter(Boolean);
     const [page, render] = ROUTES[parts[0] || ""] || [null, null];

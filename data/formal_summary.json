@@ -1,0 +1,374 @@
+{
+ "label": "model checked with TLC: exhaustive for the listed small bounds, about the model, not the code",
+ "created_at": 1795933456.785413,
+ "git_commit": "6ec65e9acfacfc54941aa8715786d7e483bf17c4",
+ "checks": [
+  {
+   "id": "naive-charge",
+   "module": "CheckoutNaive",
+   "question": "Can a customer be charged twice?",
+   "constants": {
+    "Orders": "{o1, o2}",
+    "Stock": 2,
+    "MaxFaults": 1,
+    "MaxRetries": 1,
+    "AtomicReserve": "TRUE"
+   },
+   "invariants": [
+    "NoDoubleCharge"
+   ],
+   "properties": [],
+   "holds": false,
+   "expected_to_hold": false,
+   "as_expected": true,
+   "states_generated": 372,
+   "distinct_states": 226,
+   "seconds": 0.6,
+   "trace": [
+    {
+     "action": "Initial predicate",
+     "state": "/\\ faults = 0\n/\\ available = 2\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 0 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"reserve\" @@ o2 :> \"reserve\")\n/\\ retries = (o1 :> 0 @@ o2 :> 0)\n/\\ charges = (o1 :> 0 @@ o2 :> 0)"
+    },
+    {
+     "action": "ReserveAtomic",
+     "state": "/\\ faults = 0\n/\\ available = 1\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 1 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"pay\" @@ o2 :> \"reserve\")\n/\\ retries = (o1 :> 0 @@ o2 :> 0)\n/\\ charges = (o1 :> 0 @@ o2 :> 0)"
+    },
+    {
+     "action": "Pay",
+     "state": "/\\ faults = 1\n/\\ available = 1\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 1 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"failed\" @@ o2 :> \"reserve\")\n/\\ retries = (o1 :> 0 @@ o2 :> 0)\n/\\ charges = (o1 :> 1 @@ o2 :> 0)"
+    },
+    {
+     "action": "Retry",
+     "state": "/\\ faults = 1\n/\\ available = 1\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 1 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"reserve\" @@ o2 :> \"reserve\")\n/\\ retries = (o1 :> 1 @@ o2 :> 0)\n/\\ charges = (o1 :> 1 @@ o2 :> 0)"
+    },
+    {
+     "action": "ReserveAtomic",
+     "state": "/\\ faults = 1\n/\\ available = 0\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 2 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"pay\" @@ o2 :> \"reserve\")\n/\\ retries = (o1 :> 1 @@ o2 :> 0)\n/\\ charges = (o1 :> 1 @@ o2 :> 0)"
+    },
+    {
+     "action": "Pay",
+     "state": "/\\ faults = 1\n/\\ available = 0\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 2 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"order\" @@ o2 :> \"reserve\")\n/\\ retries = (o1 :> 1 @@ o2 :> 0)\n/\\ charges = (o1 :> 2 @@ o2 :> 0)"
+    }
+   ],
+   "tlc_version": "2.19"
+  },
+  {
+   "id": "naive-order",
+   "module": "CheckoutNaive",
+   "question": "Can a customer pay and get no order?",
+   "constants": {
+    "Orders": "{o1, o2}",
+    "Stock": 1,
+    "MaxFaults": 1,
+    "MaxRetries": 1,
+    "AtomicReserve": "TRUE"
+   },
+   "invariants": [
+    "ChargedMeansOrdered"
+   ],
+   "properties": [],
+   "holds": false,
+   "expected_to_hold": false,
+   "as_expected": true,
+   "states_generated": 119,
+   "distinct_states": 83,
+   "seconds": 0.6,
+   "trace": [
+    {
+     "action": "Initial predicate",
+     "state": "/\\ faults = 0\n/\\ available = 1\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 0 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"reserve\" @@ o2 :> \"reserve\")\n/\\ retries = (o1 :> 0 @@ o2 :> 0)\n/\\ charges = (o1 :> 0 @@ o2 :> 0)"
+    },
+    {
+     "action": "ReserveAtomic",
+     "state": "/\\ faults = 0\n/\\ available = 0\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 1 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"pay\" @@ o2 :> \"reserve\")\n/\\ retries = (o1 :> 0 @@ o2 :> 0)\n/\\ charges = (o1 :> 0 @@ o2 :> 0)"
+    },
+    {
+     "action": "Pay",
+     "state": "/\\ faults = 1\n/\\ available = 0\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 1 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"failed\" @@ o2 :> \"reserve\")\n/\\ retries = (o1 :> 0 @@ o2 :> 0)\n/\\ charges = (o1 :> 1 @@ o2 :> 0)"
+    }
+   ],
+   "tlc_version": "2.19"
+  },
+  {
+   "id": "naive-stock",
+   "module": "CheckoutNaive",
+   "question": "Can stock stay reserved forever?",
+   "constants": {
+    "Orders": "{o1, o2}",
+    "Stock": 1,
+    "MaxFaults": 1,
+    "MaxRetries": 1,
+    "AtomicReserve": "TRUE"
+   },
+   "invariants": [
+    "NoStrandedStock"
+   ],
+   "properties": [],
+   "holds": false,
+   "expected_to_hold": false,
+   "as_expected": true,
+   "states_generated": 42,
+   "distinct_states": 29,
+   "seconds": 0.5,
+   "trace": [
+    {
+     "action": "Initial predicate",
+     "state": "/\\ faults = 0\n/\\ available = 1\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 0 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"reserve\" @@ o2 :> \"reserve\")\n/\\ retries = (o1 :> 0 @@ o2 :> 0)\n/\\ charges = (o1 :> 0 @@ o2 :> 0)"
+    },
+    {
+     "action": "ReserveAtomic",
+     "state": "/\\ faults = 1\n/\\ available = 0\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 1 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"failed\" @@ o2 :> \"reserve\")\n/\\ retries = (o1 :> 0 @@ o2 :> 0)\n/\\ charges = (o1 :> 0 @@ o2 :> 0)"
+    }
+   ],
+   "tlc_version": "2.19"
+  },
+  {
+   "id": "naive-oversell",
+   "module": "CheckoutNaive",
+   "question": "Can the last unit be sold twice (no row lock)?",
+   "constants": {
+    "Orders": "{o1, o2}",
+    "Stock": 1,
+    "MaxFaults": 0,
+    "MaxRetries": 1,
+    "AtomicReserve": "FALSE"
+   },
+   "invariants": [
+    "NoOversell"
+   ],
+   "properties": [],
+   "holds": false,
+   "expected_to_hold": false,
+   "as_expected": true,
+   "states_generated": 84,
+   "distinct_states": 64,
+   "seconds": 0.6,
+   "trace": [
+    {
+     "action": "Initial predicate",
+     "state": "/\\ faults = 0\n/\\ available = 1\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 0 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"reserve\" @@ o2 :> \"reserve\")\n/\\ retries = (o1 :> 0 @@ o2 :> 0)\n/\\ charges = (o1 :> 0 @@ o2 :> 0)"
+    },
+    {
+     "action": "ReserveCheck",
+     "state": "/\\ faults = 0\n/\\ available = 1\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 0 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"reserve\" @@ o2 :> \"write\")\n/\\ retries = (o1 :> 0 @@ o2 :> 0)\n/\\ charges = (o1 :> 0 @@ o2 :> 0)"
+    },
+    {
+     "action": "ReserveCheck",
+     "state": "/\\ faults = 0\n/\\ available = 1\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 0 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"write\" @@ o2 :> \"write\")\n/\\ retries = (o1 :> 0 @@ o2 :> 0)\n/\\ charges = (o1 :> 0 @@ o2 :> 0)"
+    },
+    {
+     "action": "ReserveWrite",
+     "state": "/\\ faults = 0\n/\\ available = 0\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 1 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"pay\" @@ o2 :> \"write\")\n/\\ retries = (o1 :> 0 @@ o2 :> 0)\n/\\ charges = (o1 :> 0 @@ o2 :> 0)"
+    },
+    {
+     "action": "ReserveWrite",
+     "state": "/\\ faults = 0\n/\\ available = -1\n/\\ queued = (o1 :> 0 @@ o2 :> 0)\n/\\ placed = (o1 :> 0 @@ o2 :> 0)\n/\\ reserved = (o1 :> 1 @@ o2 :> 1)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ pc = (o1 :> \"pay\" @@ o2 :> \"pay\")\n/\\ retries = (o1 :> 0 @@ o2 :> 0)\n/\\ charges = (o1 :> 0 @@ o2 :> 0)"
+    }
+   ],
+   "tlc_version": "2.19"
+  },
+  {
+   "id": "naive-oversell-locked",
+   "module": "CheckoutNaive",
+   "question": "Same question when the database locks the row",
+   "constants": {
+    "Orders": "{o1, o2}",
+    "Stock": 1,
+    "MaxFaults": 1,
+    "MaxRetries": 1,
+    "AtomicReserve": "TRUE"
+   },
+   "invariants": [
+    "NoOversell"
+   ],
+   "properties": [],
+   "holds": true,
+   "expected_to_hold": true,
+   "as_expected": true,
+   "states_generated": 369,
+   "distinct_states": 211,
+   "seconds": 0.6,
+   "trace": [],
+   "tlc_version": "2.19"
+  },
+  {
+   "id": "saga-safety",
+   "module": "CheckoutSaga",
+   "question": "Repaired protocol: all safety properties",
+   "constants": {
+    "Orders": "{o1, o2, o3}",
+    "Stock": 2,
+    "MaxFaults": 3,
+    "MaxLate": 2,
+    "Idempotent": "TRUE"
+   },
+   "invariants": [
+    "NoDoubleCharge",
+    "NoOversell",
+    "StockConserved",
+    "DoneIsComplete",
+    "AbortedIsClean"
+   ],
+   "properties": [],
+   "holds": true,
+   "expected_to_hold": true,
+   "as_expected": true,
+   "states_generated": 499942,
+   "distinct_states": 47059,
+   "seconds": 1.0,
+   "trace": [],
+   "tlc_version": "2.19"
+  },
+  {
+   "id": "saga-liveness",
+   "module": "CheckoutSaga",
+   "question": "Repaired protocol: does every checkout finish?",
+   "constants": {
+    "Orders": "{o1, o2}",
+    "Stock": 1,
+    "MaxFaults": 3,
+    "MaxLate": 2,
+    "Idempotent": "TRUE"
+   },
+   "invariants": [],
+   "properties": [
+    "EveryCheckoutSettles"
+   ],
+   "holds": true,
+   "expected_to_hold": true,
+   "as_expected": true,
+   "states_generated": 15093,
+   "distinct_states": 2182,
+   "seconds": 0.7,
+   "trace": [],
+   "tlc_version": "2.19"
+  },
+  {
+   "id": "saga-reaches-done",
+   "module": "CheckoutSaga",
+   "question": "Not vacuous: can a checkout succeed?",
+   "constants": {
+    "Orders": "{o1, o2, o3}",
+    "Stock": 2,
+    "MaxFaults": 3,
+    "MaxLate": 2,
+    "Idempotent": "TRUE"
+   },
+   "invariants": [
+    "NeverDone"
+   ],
+   "properties": [],
+   "holds": false,
+   "expected_to_hold": false,
+   "as_expected": true,
+   "states_generated": 438,
+   "distinct_states": 229,
+   "seconds": 0.6,
+   "trace": [
+    {
+     "action": "Initial predicate",
+     "state": "/\\ stockState = (o1 :> \"none\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ refunds = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ faults = 0\n/\\ payState = (o1 :> \"none\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ available = 2\n/\\ orderState = (o1 :> \"none\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ held = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ late = 0\n/\\ pc = (o1 :> \"reserve\" @@ o2 :> \"reserve\" @@ o3 :> \"reserve\")\n/\\ charges = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)"
+    },
+    {
+     "action": "Step",
+     "state": "/\\ stockState = (o1 :> \"held\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ refunds = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ faults = 0\n/\\ payState = (o1 :> \"none\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ available = 1\n/\\ orderState = (o1 :> \"none\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ held = (o1 :> 1 @@ o2 :> 0 @@ o3 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ late = 0\n/\\ pc = (o1 :> \"pay\" @@ o2 :> \"reserve\" @@ o3 :> \"reserve\")\n/\\ charges = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)"
+    },
+    {
+     "action": "Step",
+     "state": "/\\ stockState = (o1 :> \"held\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ refunds = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ faults = 0\n/\\ payState = (o1 :> \"ok\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ available = 1\n/\\ orderState = (o1 :> \"none\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ held = (o1 :> 1 @@ o2 :> 0 @@ o3 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ late = 0\n/\\ pc = (o1 :> \"order\" @@ o2 :> \"reserve\" @@ o3 :> \"reserve\")\n/\\ charges = (o1 :> 1 @@ o2 :> 0 @@ o3 :> 0)"
+    },
+    {
+     "action": "Step",
+     "state": "/\\ stockState = (o1 :> \"held\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ refunds = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ faults = 0\n/\\ payState = (o1 :> \"ok\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ available = 1\n/\\ orderState = (o1 :> \"created\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ held = (o1 :> 1 @@ o2 :> 0 @@ o3 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ late = 0\n/\\ pc = (o1 :> \"commit\" @@ o2 :> \"reserve\" @@ o3 :> \"reserve\")\n/\\ charges = (o1 :> 1 @@ o2 :> 0 @@ o3 :> 0)"
+    },
+    {
+     "action": "Step",
+     "state": "/\\ stockState = (o1 :> \"sold\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ refunds = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ faults = 0\n/\\ payState = (o1 :> \"ok\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ available = 1\n/\\ orderState = (o1 :> \"created\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ held = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ sold = (o1 :> 1 @@ o2 :> 0 @@ o3 :> 0)\n/\\ late = 0\n/\\ pc = (o1 :> \"done\" @@ o2 :> \"reserve\" @@ o3 :> \"reserve\")\n/\\ charges = (o1 :> 1 @@ o2 :> 0 @@ o3 :> 0)"
+    }
+   ],
+   "tlc_version": "2.19"
+  },
+  {
+   "id": "saga-reaches-aborted",
+   "module": "CheckoutSaga",
+   "question": "Not vacuous: can a checkout be undone?",
+   "constants": {
+    "Orders": "{o1, o2, o3}",
+    "Stock": 2,
+    "MaxFaults": 3,
+    "MaxLate": 2,
+    "Idempotent": "TRUE"
+   },
+   "invariants": [
+    "NeverAborted"
+   ],
+   "properties": [],
+   "holds": false,
+   "expected_to_hold": false,
+   "as_expected": true,
+   "states_generated": 300,
+   "distinct_states": 167,
+   "seconds": 0.6,
+   "trace": [
+    {
+     "action": "Initial predicate",
+     "state": "/\\ stockState = (o1 :> \"none\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ refunds = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ faults = 0\n/\\ payState = (o1 :> \"none\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ available = 2\n/\\ orderState = (o1 :> \"none\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ held = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ late = 0\n/\\ pc = (o1 :> \"reserve\" @@ o2 :> \"reserve\" @@ o3 :> \"reserve\")\n/\\ charges = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)"
+    },
+    {
+     "action": "Step",
+     "state": "/\\ stockState = (o1 :> \"held\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ refunds = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ faults = 0\n/\\ payState = (o1 :> \"none\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ available = 1\n/\\ orderState = (o1 :> \"none\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ held = (o1 :> 1 @@ o2 :> 0 @@ o3 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ late = 0\n/\\ pc = (o1 :> \"pay\" @@ o2 :> \"reserve\" @@ o3 :> \"reserve\")\n/\\ charges = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)"
+    },
+    {
+     "action": "Step",
+     "state": "/\\ stockState = (o1 :> \"held\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ refunds = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ faults = 0\n/\\ payState = (o1 :> \"declined\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ available = 1\n/\\ orderState = (o1 :> \"none\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ held = (o1 :> 1 @@ o2 :> 0 @@ o3 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ late = 0\n/\\ pc = (o1 :> \"release\" @@ o2 :> \"reserve\" @@ o3 :> \"reserve\")\n/\\ charges = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)"
+    },
+    {
+     "action": "Step",
+     "state": "/\\ stockState = (o1 :> \"released\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ refunds = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ faults = 0\n/\\ payState = (o1 :> \"declined\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ available = 2\n/\\ orderState = (o1 :> \"none\" @@ o2 :> \"none\" @@ o3 :> \"none\")\n/\\ held = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)\n/\\ late = 0\n/\\ pc = (o1 :> \"aborted\" @@ o2 :> \"reserve\" @@ o3 :> \"reserve\")\n/\\ charges = (o1 :> 0 @@ o2 :> 0 @@ o3 :> 0)"
+    }
+   ],
+   "tlc_version": "2.19"
+  },
+  {
+   "id": "mutant-no-idempotency",
+   "module": "CheckoutSaga",
+   "question": "Sanity check: remove idempotency, is the bug found?",
+   "constants": {
+    "Orders": "{o1, o2}",
+    "Stock": 2,
+    "MaxFaults": 3,
+    "MaxLate": 2,
+    "Idempotent": "FALSE"
+   },
+   "invariants": [
+    "NoDoubleCharge"
+   ],
+   "properties": [],
+   "holds": false,
+   "expected_to_hold": false,
+   "as_expected": true,
+   "states_generated": 225,
+   "distinct_states": 159,
+   "seconds": 0.6,
+   "trace": [
+    {
+     "action": "Initial predicate",
+     "state": "/\\ stockState = (o1 :> \"none\" @@ o2 :> \"none\")\n/\\ refunds = (o1 :> 0 @@ o2 :> 0)\n/\\ faults = 0\n/\\ payState = (o1 :> \"none\" @@ o2 :> \"none\")\n/\\ available = 2\n/\\ orderState = (o1 :> \"none\" @@ o2 :> \"none\")\n/\\ held = (o1 :> 0 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ late = 0\n/\\ pc = (o1 :> \"reserve\" @@ o2 :> \"reserve\")\n/\\ charges = (o1 :> 0 @@ o2 :> 0)"
+    },
+    {
+     "action": "Step",
+     "state": "/\\ stockState = (o1 :> \"held\" @@ o2 :> \"none\")\n/\\ refunds = (o1 :> 0 @@ o2 :> 0)\n/\\ faults = 0\n/\\ payState = (o1 :> \"none\" @@ o2 :> \"none\")\n/\\ available = 1\n/\\ orderState = (o1 :> \"none\" @@ o2 :> \"none\")\n/\\ held = (o1 :> 1 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ late = 0\n/\\ pc = (o1 :> \"pay\" @@ o2 :> \"reserve\")\n/\\ charges = (o1 :> 0 @@ o2 :> 0)"
+    },
+    {
+     "action": "LostReply",
+     "state": "/\\ stockState = (o1 :> \"held\" @@ o2 :> \"none\")\n/\\ refunds = (o1 :> 0 @@ o2 :> 0)\n/\\ faults = 1\n/\\ payState = (o1 :> \"ok\" @@ o2 :> \"none\")\n/\\ available = 1\n/\\ orderState = (o1 :> \"none\" @@ o2 :> \"none\")\n/\\ held = (o1 :> 1 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ late = 0\n/\\ pc = (o1 :> \"pay\" @@ o2 :> \"reserve\")\n/\\ charges = (o1 :> 1 @@ o2 :> 0)"
+    },
+    {
+     "action": "Step",
+     "state": "/\\ stockState = (o1 :> \"held\" @@ o2 :> \"none\")\n/\\ refunds = (o1 :> 0 @@ o2 :> 0)\n/\\ faults = 1\n/\\ payState = (o1 :> \"ok\" @@ o2 :> \"none\")\n/\\ available = 1\n/\\ orderState = (o1 :> \"none\" @@ o2 :> \"none\")\n/\\ held = (o1 :> 1 @@ o2 :> 0)\n/\\ sold = (o1 :> 0 @@ o2 :> 0)\n/\\ late = 0\n/\\ pc = (o1 :> \"order\" @@ o2 :> \"reserve\")\n/\\ charges = (o1 :> 2 @@ o2 :> 0)"
+    }
+   ],
+   "tlc_version": "2.19"
+  }
+ ]
+}
