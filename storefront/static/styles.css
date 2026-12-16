@@ -394,3 +394,31 @@ body.mission { overflow: hidden; }
 tr.lv-problem td { background: color-mix(in srgb, var(--bad) 10%, var(--surface)); }
 tr.lv-change td { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
 .lv-ask { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 3px 10px; font-size: 11px; cursor: pointer; white-space: nowrap; }
+
+/* Strategy pages (strategies.js): before/after, failures, experiments, policy engine. */
+.st-pairs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 16px 0; }
+.st-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 16px 0; }
+.st-pair h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.st-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.st-sig { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--good) 16%, var(--surface)); color: var(--good); }
+.st-sig.ns { background: var(--surface-2); color: var(--ink-3); }
+.st-ba { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; background: var(--surface-2); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+.st-big { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin: 2px 0; }
+.st-big.bad { color: var(--bad); } .st-big.good { color: var(--good); }
+.st-rows { width: 100%; font-size: 13px; border-collapse: collapse; }
+.st-rows td { padding: 5px 0; } .st-rows td:last-child { text-align: right; font-weight: 600; }
+.st-delta.good { color: var(--good); } .st-delta.bad { color: var(--bad); }
+.st-warn { color: var(--bad); }
+.st-heat td { text-align: center; } .st-heat td:first-child { text-align: left; white-space: nowrap; }
+.st-cell { display: inline-block; min-width: 68px; padding: 6px 8px; border-radius: 8px; font-weight: 600; font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--bad) var(--a), var(--surface)); }
+.st-bar { display: grid; grid-template-columns: 120px 1fr 56px; align-items: center; gap: 10px; margin: 10px 0; font-size: 13px; }
+.st-bar b { text-align: right; font-variant-numeric: tabular-nums; }
+.st-track { position: relative; height: 12px; background: var(--surface-2); border-radius: 999px; }
+.st-track .rng { position: absolute; top: 0; bottom: 0; border-radius: 999px; opacity: 0.75; }
+.st-track .med { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); margin-left: -1px; }
+.st-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.st-form-go { display: flex; align-items: end; }
+.st-chosen td { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+@media (max-width: 1100px) { .st-pairs { grid-template-columns: 1fr; } .st-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .st-two { grid-template-columns: 1fr; } .st-form { grid-template-columns: 1fr; } .st-bar { grid-template-columns: 90px 1fr 48px; } }

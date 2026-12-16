@@ -882,6 +882,39 @@ async def lab_advise(body: dict[str, Any]) -> dict[str, Any]:
     return await run_in_threadpool(insights.advise, _rps(body))
 
 
+# Strategy evaluation (before/after, Welch's t-test), failures, experiment tracker and the policy
+# engine — read from results/ and data/ on disk. See storefront/strategies.py.
+@app.get("/api/lab/strategies")
+async def lab_strategies(profile: str = "flash_sale") -> dict[str, Any]:
+    from storefront import strategies
+
+    return await run_in_threadpool(strategies.comparison, profile)
+
+
+@app.get("/api/lab/failures")
+async def lab_failures() -> dict[str, Any]:
+    from storefront import strategies
+
+    return await run_in_threadpool(strategies.failures)
+
+
+@app.get("/api/lab/experiments")
+async def lab_experiments() -> dict[str, Any]:
+    from storefront import strategies
+
+    return await run_in_threadpool(strategies.experiments)
+
+
+@app.post("/api/lab/policy")
+async def lab_policy(body: dict[str, Any]) -> dict[str, Any]:
+    from storefront import strategies
+
+    try:
+        return await run_in_threadpool(strategies.recommend, body)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 _transfer_lock = asyncio.Lock()
 
 

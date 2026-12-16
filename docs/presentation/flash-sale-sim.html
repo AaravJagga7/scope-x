@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCOPE-X flash sale simulator</title>
+<meta name="claude:search" content="An interactive simulation of an online shop during a flash sale, drawn like a metro line: shoppers travel from a waiting room through checkout pods to the database. Switch between fixed replicas, Kubernetes HPA, queue-based scaling and SCOPE-X to see which keeps checkout fast. Further sections explain learning safe limits, proving them with a solver, choosing a safe action, and the benchmark results.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a class presentation that must explain a systems project to non-specialists
+   IDEA a metro map: requests are passengers riding one line through stations (waiting room, pods, database, orders)
+   PICTURE the live line itself, trains of shoppers piling up or flowing, with the latency chart under it
+   COLOUR white ground, black ink, metro line colours: red Fixed, blue HPA, amber Queue, green SCOPE-X
+   TYPE Figtree 800 for titles and figures, Figtree for text
+   LAYOUT laptop: controls row, line full width, readouts beside chart; phone: stacked, line first */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#0b0b0c,#f2f3f5);--ink2:light-dark(#55585e,#a9adb5);--rule:light-dark(#e4e5e8,#262a31);--panel:light-dark(#f5f6f7,#161a20);
+--red:#e6261f;--blue:light-dark(#0a5cff,#4d8bff);--amber:#ffb400;--green:light-dark(#00a05a,#1fc07a);--safe:light-dark(#d9f2e6,#12382a);--risk:light-dark(#fde0de,#45181a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.2vw,46px)}h2{font-size:clamp(26px,3vw,36px)}h3{font-size:18px;letter-spacing:0}
+p{margin:.4em 0;max-width:68ch}
+.band{padding:clamp(24px,3.6vw,52px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+.nav .wrap{display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,16px)}
+.nav a{flex:none;color:var(--ink);text-decoration:none;font-weight:600;padding:8px 12px;border-radius:999px;font-size:15px}
+.nav a:hover,.nav a:focus-visible{background:var(--panel)}
+.lede{color:var(--ink2);font-size:17px;margin-top:10px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0 12px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg)}
+button.go{background:var(--ink);color:var(--bg)}
+.sw{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:-1px}
+.fig{position:relative;min-height:320px;border:1px solid var(--rule);border-radius:14px;overflow:hidden;background:var(--bg)}
+.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.live{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;margin-top:14px}
+.chart{min-height:210px}
+.reads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start}
+.rd{background:var(--panel);border-radius:12px;padding:10px 12px}
+.rd b{display:block;font-size:24px;font-weight:800;white-space:nowrap}.rd span{font-size:13px;color:var(--ink2)}
+.slo{grid-column:1/-1;font-weight:800;font-size:17px;padding:12px;border-radius:12px;text-align:center}
+.slo.ok{background:var(--safe)}.slo.bad{background:var(--risk)}
+.note{font-size:14px;color:var(--ink2)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:9px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{font-size:13px;color:var(--ink2);font-weight:600}
+.mini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+.mini .fig{min-height:110px}.mini h3{font-size:15px;margin:0 0 6px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.panel{background:var(--panel);border-radius:14px;padding:16px}
+.grid .fig{min-height:300px}
+.kv{display:flex;justify-content:space-between;gap:10px;font-weight:600;margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chip{padding:7px 12px;border-radius:999px;border:2px solid var(--green);font-weight:600;font-size:15px}
+.chip.new{background:var(--green);color:#fff}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+.st{border-radius:12px;padding:14px;background:var(--panel);border-top:6px solid var(--rule)}
+.st.ce{border-top-color:var(--red)}.st.ok{border-top-color:var(--green)}.st.dim{opacity:.35}
+.st small{display:block;color:var(--ink2);font-size:13px}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
+.card{border:2px solid var(--rule);border-radius:14px;padding:14px}
+.card.pick{border-color:var(--green);background:var(--safe)}
+.tag{display:inline-block;font-size:13px;font-weight:800;padding:3px 10px;border-radius:999px;margin-bottom:8px}
+.tag.y{background:var(--green);color:#fff}.tag.n{background:var(--red);color:#fff}
+.db{display:grid;grid-template-columns:150px minmax(0,1fr) 150px;gap:12px;align-items:center;margin:12px 0}
+.trk{position:relative;height:30px}
+.trk i{position:absolute;top:50%;height:4px;margin-top:-2px;background:var(--rule)}
+.trk em{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:3px solid var(--bg)}
+.db .v{font-weight:800;text-align:right;white-space:nowrap}
+.hb{display:grid;grid-template-columns:170px minmax(0,1fr);gap:12px;align-items:center;margin:10px 0}
+.hb div div{height:26px;border-radius:6px;display:flex;align-items:center;padding:0 10px;color:#fff;font-weight:800;white-space:nowrap}
+ul{padding-left:1.2em}li{margin:6px 0;max-width:72ch}
+footer{color:var(--ink2);font-size:14px}
+@media(max-width:900px){.live{grid-template-columns:1fr}.mini,.steps,.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.reads{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.two{grid-template-columns:1fr}.reads{grid-template-columns:repeat(2,minmax(0,1fr))}.db{grid-template-columns:1fr}.hb{grid-template-columns:1fr}.fig{min-height:260px}}
+@media(max-width:420px){.mini,.steps,.cards{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<nav class="nav" aria-label="Sections"><div class="wrap">
+<a href="#sim">The flash sale</a><a href="#learn">1. Learn the limits</a><a href="#prove">2. Prove them</a><a href="#decide">3. Decide safely</a><a href="#results">Results</a><a href="#limits">Limits</a>
+</div></nav>
+
+<section class="band" id="sim"><div class="wrap">
+<h1>What happens to a shop when 700 shoppers a second hit checkout?</h1>
+<p class="lede">Each dot is a group of shoppers riding the line from the shop to a placed order. Pick a strategy, start the sale, and watch whether checkout stays under the 500&nbsp;ms promise (the SLO).</p>
+<div class="bar">
+  <div class="seg" id="strats" role="group" aria-label="Scaling strategy"></div>
+  <button class="go" id="play">Start flash sale</button>
+  <button id="reset">Reset</button>
+  <button id="speed" aria-label="Simulation speed">Speed 1×</button>
+</div>
+<div class="fig" id="lineFig"><canvas id="line" aria-label="Animated metro line of requests flowing through the shop"></canvas></div>
+<div class="live">
+  <div><div class="fig chart" id="chartFig"><svg id="chart" role="img" aria-label="p95 latency over time against the 500 ms SLO"></svg></div>
+  <p class="note">Black line: p95 checkout time. Grey area: traffic. Red bands: seconds that broke the SLO (p95 over 500&nbsp;ms or more than 1% errors).</p></div>
+  <div class="reads" id="reads"></div>
+</div>
+<h2 style="margin-top:28px;font-size:24px">Same sale, all four strategies</h2>
+<p class="note">One click replays the identical traffic through each strategy.</p>
+<div class="bar"><button id="runAll">Run all four</button></div>
+<div class="scroll"><table id="cmp"><thead><tr><th>Strategy</th><th>Seconds breaking SLO</th><th>Average p95</th><th>Worst p95</th><th>Failed requests</th><th>Average cost</th></tr></thead><tbody></tbody></table></div>
+<div class="mini" id="mini"></div>
+<p class="note">This animation is a simplified teaching model of the system, built to show the mechanism. The measured benchmark numbers are under <a href="#results">Results</a>.</p>
+</div></section>
+
+<section class="band" id="learn" style="background:var(--panel)"><div class="wrap">
+<h2>1. Learn the limits with as few experiments as possible</h2>
+<p class="lede">Every test on a real system costs time. Each square is one possible setup (traffic × number of pods). Red means it would break the SLO. Both sides start knowing 5 tests. Random search tests anywhere; smart search tests where it is least sure, right on the edge.</p>
+<div class="bar"><button class="go" id="lStep">Run 1 more experiment</button><button id="lAuto">Auto-run 40</button><button id="lReset">Reset</button></div>
+<div class="two grid">
+  <div><h3>Random search</h3><div class="fig" id="gRf"><svg id="gR" role="img" aria-label="Random search predictions"></svg></div><div class="kv" id="kR"></div></div>
+  <div><h3>Smart search (what SCOPE-X does)</h3><div class="fig" id="gSf"><svg id="gS" role="img" aria-label="Smart search predictions"></svg></div><div class="kv" id="kS"></div></div>
+</div>
+<p class="note">Dots are experiments run (green passed, red failed). Shading is each method's current guess. Dashed line is the true edge. Notice the top-right corner: adding too many pods opens too many database connections, so more pods can make things worse. On the real data, Bayesian optimisation reached 80% accuracy in 20 experiments; random search never did.</p>
+</div></section>
+
+<section class="band" id="prove"><div class="wrap">
+<h2>2. Prove the rule, then let reality try to break it</h2>
+<p class="lede">SCOPE-X writes the limit as a rule. The Z3 solver (from Microsoft Research) searches every possible setup for one that obeys the rule but would still fail. Each one it finds is run on the testbed; if the testbed confirms the failure, the rule gets a new clause. This loop is called CEGIS.</p>
+<div class="bar"><button id="pPrev">Previous step</button><button class="go" id="pNext">Next step</button></div>
+<div class="chips" id="chips" aria-live="polite"></div>
+<div class="steps" id="steps"></div>
+<p class="note">These four steps are the project's actual verification run (data/verification_summary.json), including the testbed measurements.</p>
+</div></section>
+
+<section class="band" id="decide" style="background:var(--panel)"><div class="wrap">
+<h2>3. Decide: the fastest-looking fix can be the unsafe one</h2>
+<p class="lede">Live state: 700 requests/s, 2 checkout pods, database pool of 20 per pod, p95 at 620&nbsp;ms. The policy engine predicts each option with its learned model, then a safety guard rejects any option that breaks a verified rule.</p>
+<div class="cards" id="cards"></div>
+<p class="note">Actual output of the project's decision engine for this state. Its p95 prediction has a wide spread (±855&nbsp;ms), which is why changes are confirmed on the testbed before being trusted.</p>
+</div></section>
+
+<section class="band" id="results"><div class="wrap">
+<h2>Results: SCOPE-X cut SLO violations from about 70% to under 1%</h2>
+<p class="lede">Flash-sale profile, 10 runs per strategy on the same traffic. Every difference below is statistically significant (Welch's t-test, p&nbsp;&lt;&nbsp;0.0001). These runs use the project's simulator, not a production cluster.</p>
+<div class="two">
+  <div class="panel"><h3>Share of time breaking the SLO</h3><div id="dbV"></div></div>
+  <div class="panel"><h3>p95 checkout time</h3><div id="dbL"></div></div>
+</div>
+<div class="two">
+  <div class="panel"><h3>Cost per hour</h3><div class="scroll"><table><thead><tr><th>Strategy</th><th>$/hr</th><th>vs SCOPE-X ($0.340)</th></tr></thead><tbody id="cost"></tbody></table></div>
+  <p class="note">Honest trade-off: SCOPE-X costs about 21% more than fixed replicas, but fixed replicas fail the SLO 70% of the time.</p></div>
+  <div class="panel"><h3>Experiments needed to reach 80% accuracy</h3><div id="eff"></div><p class="note">Search-efficiency study, data/active_learning_summary.json.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="limits" style="background:var(--panel)"><div class="wrap">
+<h2>Limits, stated plainly</h2>
+<ul>
+<li>The strategy benchmark runs in a simulator so hundreds of experiments take minutes, not days. The next step is a real Kubernetes cluster.</li>
+<li>Z3 proves a rule inside the model and the tested range only; the testbed is what confirms it.</li>
+<li>On the ramp profile, Kubernetes HPA had lower latency than SCOPE-X (292 vs 340&nbsp;ms), while SCOPE-X still had far fewer violations.</li>
+<li>The decision engine's predictions are uncertain, so it proposes and the testbed confirms.</li>
+</ul>
+<footer>Sources: results/aggregated_stats.json, results/significance_tests.json, data/verification_summary.json, data/active_learning_summary.json and the decision engine in the SCOPE-X repository. The animated line and the learning game are teaching models.</footer>
+</div></section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const col=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color};
+const S={fixed:{name:'Fixed replicas',c:'--red'},hpa:{name:'Kubernetes HPA',c:'--blue'},queue:{name:'Queue backlog',c:'--amber'},scopex:{name:'SCOPE-X',c:'--green'}};
+const KEYS=Object.keys(S);
+
+/* ---------- teaching model of the shop (1 step = 1 simulated second) ---------- */
+const T=120,POD=175,LIMIT=200,COST=0.07;
+const traffic=t=>t<15?120:t<20?120+(t-15)/5*580:t<80?700:t<100?700-(t-80)/20*550:150;
+function rng(seed){let s=seed;return()=>(s=s*16807%2147483647)/2147483647}
+function makeSim(strat){return{strat,t:0,r:rng(7),backlog:0,room:0,pods:2,pool:20,pending:[],prev:120,hist:[]}}
+function step(s){
+  const t=s.t,lam=traffic(t)*(1+(s.r()-.5)*.08);
+  s.pending=s.pending.filter(p=>{if(p.at<=t){s.pods=Math.min(8,s.pods+p.n);return false}return true});
+  const starved=s.pool<=25&&lam>400;
+  const conns=s.pods*s.pool,over=Math.max(0,conns-LIMIT)/conns;
+  const cap=s.pods*POD*(starved?.8:1);
+  let admit=lam;
+  if(s.strat==='scopex'){const want=lam+s.room;admit=Math.min(want,cap*.92);s.room=want-admit}
+  const q=s.backlog+admit,served=Math.min(q,cap);s.backlog=q-served;
+  let timeout=0;if(s.backlog>cap*2){timeout=s.backlog-cap*2;s.backlog=cap*2}
+  const connErr=served*over*.5,rho=Math.min(1,served/cap),wait=s.backlog/cap*1000;
+  const p95=(45+70*rho**4)*1.8+wait*1.15+(starved?380:0);
+  const err=(timeout+connErr)/Math.max(1,lam)*100,cpu=rho*100,pend=s.pending.reduce((a,p)=>a+p.n,0);
+  if(s.strat==='hpa'){
+    if(t%15===0&&cpu>70){const want=Math.min(8,Math.ceil(s.pods*cpu/60));if(want>s.pods+pend)s.pending.push({at:t+25,n:want-s.pods-pend})}
+    if(t%30===0&&cpu<30&&s.pods>2&&!pend)s.pods--;
+  }else if(s.strat==='queue'){
+    if(s.backlog>150&&!pend&&s.pods<8)s.pending.push({at:t+20,n:Math.min(2,8-s.pods)});
+    if(t%30===0&&s.backlog<1&&cpu<30&&s.pods>2)s.pods--;
+  }else if(s.strat==='scopex'){
+    const fc=lam+Math.max(0,lam-s.prev)*10,need=Math.min(6,Math.max(2,Math.ceil(fc/(POD*.7))));
+    s.pool=fc>350?30:(s.pods<=2?20:s.pool);
+    if(need>s.pods+pend)s.pending.push({at:t+8,n:need-s.pods-pend});
+    if(t%10===0&&need<s.pods&&s.room<1)s.pods--;
+  }
+  s.prev=lam;
+  const h={t,lam,p95,err,pods:s.pods,pend,pool:s.pool,room:s.room,backlog:s.backlog,served,lost:timeout+connErr,viol:p95>500||err>1,cost:s.pods*COST};
+  s.hist.push(h);s.t++;return h;
+}
+function runAll(strat){const s=makeSim(strat);while(s.t<T)step(s);return s.hist}
+function summary(H){const arr=H.reduce((a,h)=>a+h.lam,0),lost=H.reduce((a,h)=>a+h.lost,0);
+  return{viol:H.filter(h=>h.viol).length,avg:H.reduce((a,h)=>a+h.p95,0)/H.length,peak:Math.max(...H.map(h=>h.p95)),err:lost/arr*100,cost:H.reduce((a,h)=>a+h.cost,0)/H.length}}
+
+/* ---------- live view ---------- */
+let strat='scopex',sim=makeSim(strat),playing=false,speed=1,acc=0,parts=[],last=0;
+$('#strats').innerHTML=KEYS.map(k=>`<button data-k="${k}" class="${k===strat?'on':''}"><span class="sw" style="background:var(${S[k].c})"></span>${S[k].name}</button>`).join('');
+$('#strats').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;strat=b.dataset.k;
+  document.querySelectorAll('#strats button').forEach(x=>x.classList.toggle('on',x===b));reset(playing)});
+function reset(keep){sim=makeSim(strat);parts=[];playing=!!keep;$('#play').textContent=playing?'Pause':'Start flash sale';drawChart();drawReads()}
+$('#reset').onclick=()=>reset(false);
+$('#play').onclick=()=>{if(sim.t>=T)reset(true);else{playing=!playing;$('#play').textContent=playing?'Pause':'Resume'}};
+$('#speed').onclick=()=>{speed=speed===1?2:speed===2?4:1;$('#speed').textContent=`Speed ${speed}×`};
+
+const cv=$('#line'),cx=cv.getContext('2d');let W=0,H=0,C={};
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0);
+  C={ink:col('--ink'),ink2:col('--ink2'),rule:col('--rule'),bg:col('--bg'),panel:col('--panel'),red:col('--red'),green:col('--green'),line:col(S[strat].c)}}
+const roL=new ResizeObserver(size);roL.observe($('#lineFig'));
+const X=f=>W*f;
+const ST=[['Shop',.06],['Waiting room',.27],['Checkout pods',.53],['Database',.77],['Orders',.94]];
+function spawn(h){const k=12,y=H*.56;
+  for(let i=0;i<Math.min(40,h.lam/k);i++)parts.push({x:X(.06),y,to:X(.47),v:.5+Math.random()*.4,d:Math.random()*1,kind:'in'});
+  for(let i=0;i<Math.min(40,h.served/k);i++)parts.push({x:X(.56),y,to:X(.94),v:.45+Math.random()*.4,d:Math.random()*1,kind:'out'});
+  for(let i=0;i<Math.min(25,h.lost/k);i++)parts.push({x:X(.45)-Math.random()*X(.1),y,to:0,v:0,d:Math.random()*1,kind:'drop',vy:0})}
+function draw(dt){
+  cx.clearRect(0,0,W,H);if(!W)return;
+  const y=H*.56,h=sim.hist[sim.hist.length-1]||{pods:sim.pods,pend:0,pool:sim.pool,room:0,backlog:0};C.line=col(S[strat].c);
+  cx.lineCap='round';cx.strokeStyle=C.line;cx.lineWidth=14;cx.beginPath();cx.moveTo(X(.06),y);cx.lineTo(X(.94),y);cx.stroke();
+  cx.font='600 14px Figtree,system-ui,sans-serif';cx.textAlign='center';
+  ST.forEach(([n,f],i)=>{if(i===2||i===3)return;cx.fillStyle=C.bg;cx.strokeStyle=C.ink;cx.lineWidth=4;cx.beginPath();cx.arc(X(f),y,12,0,7);cx.fill();cx.stroke();
+    cx.fillStyle=strat!=='scopex'&&i===1?C.ink2:C.ink;cx.fillText(i===1&&strat!=='scopex'?'No waiting room':n,X(f),y-34)});
+  // waiting room crowd
+  if(strat==='scopex'){const n=Math.min(48,Math.round(h.room/15));cx.fillStyle=C.line;for(let i=0;i<n;i++)cx.fillRect(X(.27)-28+(i%8)*7,y+22+Math.floor(i/8)*7,5,5);
+    cx.fillStyle=C.ink2;cx.font='13px Figtree,system-ui,sans-serif';cx.fillText(`${Math.round(h.room)} waiting fairly`,X(.27),y+80);cx.font='600 14px Figtree,system-ui,sans-serif'}
+  // queue in front of pods
+  const qn=Math.min(90,Math.round(h.backlog/12));cx.fillStyle=h.backlog>POD*h.pods?C.red:C.ink;
+  for(let i=0;i<qn;i++)cx.fillRect(X(.47)-6-(Math.floor(i/6))*7,y-21+(i%6)*7,5,5);
+  if(qn){cx.fillStyle=C.ink2;cx.font='13px Figtree,system-ui,sans-serif';cx.fillText(`${Math.round(h.backlog)} queued`,X(.42),y+40);cx.font='600 14px Figtree,system-ui,sans-serif'}
+  // pods
+  const tot=h.pods+h.pend,ph=Math.min(22,(H*.62)/Math.max(tot,1)-4),top=y-(tot*(ph+4))/2;
+  for(let i=0;i<tot;i++){const yy=top+i*(ph+4);cx.lineWidth=2;cx.strokeStyle=C.ink;
+    if(i<h.pods){cx.fillStyle=C.bg;cx.fillRect(X(.53)-26,yy,52,ph);cx.strokeRect(X(.53)-26,yy,52,ph)}else{cx.setLineDash([4,4]);cx.strokeRect(X(.53)-26,yy,52,ph);cx.setLineDash([])}}
+  cx.fillStyle=C.ink;cx.fillText(`${h.pods} pods${h.pend?` (+${h.pend} starting)`:''}`,X(.53),Math.max(16,top-10));
+  // database with connection meter
+  const conns=h.pods*h.pool,fr=Math.min(1,conns/LIMIT);cx.fillStyle=C.panel;cx.fillRect(X(.77)-30,y-30,60,60);cx.strokeStyle=C.ink;cx.lineWidth=3;cx.strokeRect(X(.77)-30,y-30,60,60);
+  cx.fillStyle=conns>LIMIT||(h.pool<=25&&h.lam>400)?C.red:C.green;cx.fillRect(X(.77)-27,y+27-54*fr,54,54*fr);
+  cx.fillStyle=C.ink;cx.fillText('Database',X(.77),y-40);cx.font='13px Figtree,system-ui,sans-serif';cx.fillText(`${conns}/${LIMIT} connections`,X(.77),y+50);
+  cx.fillText(`pool ${h.pool} per pod`,X(.77),y+68);cx.font='600 14px Figtree,system-ui,sans-serif';
+  // shoppers
+  for(const p of parts){if(p.d>0){p.d-=dt*2;continue}
+    if(p.kind==='drop'){p.vy+=dt*400;p.y+=p.vy*dt;p.a=(p.a??1)-dt*.8}else p.x+=(p.to-p.x)*Math.min(1,dt*p.v*2.4)+dt*40;
+    cx.globalAlpha=Math.max(0,p.a??1);cx.fillStyle=p.kind==='drop'?C.red:p.kind==='out'?C.green:C.ink;cx.beginPath();cx.arc(p.x,p.y,3.2,0,7);cx.fill()}
+  cx.globalAlpha=1;parts=parts.filter(p=>p.kind==='drop'?p.y<H+10&&(p.a??1)>0:p.x<p.to-3);
+  cx.textAlign='left';cx.fillStyle=C.ink2;cx.font='13px Figtree,system-ui,sans-serif';cx.fillText(`t = ${sim.t}s of ${T}s · traffic ${Math.round(h.lam||traffic(0))} req/s`,12,H-12);
+  if(parts.length>1500)parts.splice(0,parts.length-1500);
+}
+function frame(ts){const dt=Math.min(.05,(ts-last)/1000||0);last=ts;
+  if(playing&&sim.t<T){acc+=dt*speed*4;while(acc>=1&&sim.t<T){acc--;const h=step(sim);if(!RM)spawn(h);drawChart();drawReads()}
+    if(sim.t>=T){playing=false;$('#play').textContent='Run again'}}
+  draw(dt);requestAnimationFrame(frame)}
+
+function drawReads(){const h=sim.hist[sim.hist.length-1],v=sim.hist.filter(x=>x.viol).length;
+  const r=h||{lam:traffic(0),p95:0,err:0,pods:2,pool:20,cost:.14,viol:false};
+  $('#reads').innerHTML=[['Traffic',`${Math.round(r.lam)}/s`],['p95 checkout',h?`${Math.round(r.p95)} ms`:'–'],['Failed requests',h?`${r.err.toFixed(1)}%`:'–'],['Pods running',`${r.pods}`],['Seconds breaking SLO',`${v}`],['Cost now',`$${r.cost.toFixed(2)}/hr`]]
+    .map(([k,x])=>`<div class="rd"><span>${k}</span><b>${x}</b></div>`).join('')+
+    `<div class="slo ${h&&r.viol?'bad':'ok'}">${!h?'Ready: press Start flash sale':r.viol?'SLO broken right now':'Within SLO'}</div>`}
+
+const ch=$('#chart');
+function drawChart(){const w=ch.clientWidth,hh=ch.clientHeight;if(!w)return;const m={l:52,r:14,t:14,b:28},iw=w-m.l-m.r,ih=hh-m.t-m.b,Y=v=>m.t+ih-Math.min(v,2500)/2500*ih,XX=t=>m.l+t/(T-1)*iw;
+  const Hs=sim.hist,lc=col(S[strat].c);
+  let g=[0,500,1000,1500,2000,2500].map(v=>`<line x1="${m.l}" x2="${w-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end" font-size="13" fill="var(--ink2)">${v}</text>`).join('');
+  g+=Hs.filter(h=>h.viol).map(h=>`<rect x="${XX(h.t)-iw/T/2}" y="${m.t}" width="${iw/T+.5}" height="${ih}" fill="var(--risk)"/>`).join('');
+  if(Hs.length>1){g+=`<path d="M${XX(0)},${Y(0)}${Hs.map(h=>`L${XX(h.t)},${m.t+ih-h.lam/800*ih}`).join('')}L${XX(Hs[Hs.length-1].t)},${Y(0)}Z" fill="var(--ink2)" opacity=".14"/>`;
+    g+=`<path d="${Hs.map((h,i)=>`${i?'L':'M'}${XX(h.t)},${Y(h.p95)}`).join('')}" fill="none" stroke="var(--ink)" stroke-width="2.5"/>`}
+  g+=`<line x1="${m.l}" x2="${w-m.r}" y1="${Y(500)}" y2="${Y(500)}" stroke="${lc}" stroke-width="2" stroke-dasharray="6 5"/><text x="${w-m.r-4}" y="${Y(500)-6}" text-anchor="end" font-size="13" font-weight="700" fill="var(--ink)">SLO 500 ms</text>`;
+  g+=`<text x="${m.l}" y="${hh-8}" font-size="13" fill="var(--ink2)">0 s</text><text x="${w-m.r}" y="${hh-8}" text-anchor="end" font-size="13" fill="var(--ink2)">${T} s</text><text x="${m.l+iw/2}" y="${hh-8}" text-anchor="middle" font-size="13" fill="var(--ink2)">p95 ms (capped at 2500)</text>`;
+  ch.innerHTML=g}
+const roC=new ResizeObserver(drawChart);roC.observe($('#chartFig'));
+
+$('#runAll').onclick=()=>{const R=KEYS.map(k=>[k,runAll(k)]);
+  $('#cmp tbody').innerHTML=R.map(([k,H])=>{const s=summary(H);return`<tr><td><span class="sw" style="background:var(${S[k].c})"></span>${S[k].name}</td><td>${s.viol} of ${T}</td><td>${Math.round(s.avg)} ms</td><td>${Math.round(s.peak)} ms</td><td>${s.err.toFixed(1)}%</td><td>$${s.cost.toFixed(2)}/hr</td></tr>`}).join('');
+  $('#mini').innerHTML=R.map(([k])=>`<div><h3><span class="sw" style="background:var(${S[k].c})"></span>${S[k].name}</h3><div class="fig"><svg data-k="${k}"></svg></div></div>`).join('');
+  R.forEach(([k,Hs])=>{const s=document.querySelector(`#mini svg[data-k="${k}"]`),w=s.clientWidth,hh=s.clientHeight,Y=v=>hh-6-Math.min(v,2500)/2500*(hh-12),XX=t=>4+t/(T-1)*(w-8);
+    s.innerHTML=Hs.filter(h=>h.viol).map(h=>`<rect x="${XX(h.t)}" y="0" width="${(w-8)/T+.5}" height="${hh}" fill="var(--risk)"/>`).join('')+
+      `<line x1="0" x2="${w}" y1="${Y(500)}" y2="${Y(500)}" stroke="var(--ink2)" stroke-dasharray="4 4"/><path d="${Hs.map((h,i)=>`${i?'L':'M'}${XX(h.t)},${Y(h.p95)}`).join('')}" fill="none" stroke="var(${S[k].c})" stroke-width="2.5"/>`})};
+
+/* ---------- 1. learning game ---------- */
+const NC=36,NR=21,cellR=c=>100+c*(700/(NC-1)),cellP=r=>1+r*(7/(NR-1));
+const truth=(c,r)=>{const x=cellR(c),p=cellP(r);return x>140*p||(p>6.6&&x>400)};
+let L;
+function lInit(){const g=rng(11),seed=[];while(seed.length<5){const c=Math.floor(g()*NC),r=Math.floor(g()*NR);if(!seed.some(s=>s.c===c&&s.r===r))seed.push({c,r,u:truth(c,r)})}
+  L={R:{t:seed.map(s=>({...s})),g:rng(23),hit:null},S:{t:seed.map(s=>({...s})),hit:null}};lDraw()}
+const dist=(a,b)=>Math.hypot((a.c-b.c)/NC,(a.r-b.r)/NR);
+function predict(T2,c,r){let best=1e9,u=false;for(const p of T2){const d=dist(p,{c,r});if(d<best){best=d;u=p.u}}return u}
+function acc2(T2){let ok=0;for(let c=0;c<NC;c++)for(let r=0;r<NR;r++)if(predict(T2,c,r)===truth(c,r))ok++;return ok/(NC*NR)}
+function pickSmart(T2){let best=null,bs=1e9;for(let c=0;c<NC;c++)for(let r=0;r<NR;r++){if(T2.some(p=>p.c===c&&p.r===r))continue;
+  let dS=9,dU=9,dm=9;for(const p of T2){const d=dist(p,{c,r});dm=Math.min(dm,d);if(p.u)dU=Math.min(dU,d);else dS=Math.min(dS,d)}
+  const sc=Math.abs(dS-dU)-.35*dm;if(sc<bs){bs=sc;best={c,r}}}return best}
+function pickRand(st){for(;;){const c=Math.floor(st.g()*NC),r=Math.floor(st.g()*NR);if(!st.t.some(p=>p.c===c&&p.r===r))return{c,r}}}
+function lStep(){for(const [k,st] of [['R',L.R],['S',L.S]]){const p=k==='R'?pickRand(st):pickSmart(st.t);st.t.push({...p,u:truth(p.c,p.r)});
+  if(st.hit==null&&acc2(st.t)>=.9)st.hit=st.t.length-5}lDraw()}
+function lDraw(){[['#gR','#kR',L.R],['#gS','#kS',L.S]].forEach(([sid,kid,st])=>{const s=$(sid),w=s.clientWidth,h=s.clientHeight;if(!w)return;
+  const m={l:46,r:10,t:10,b:40},cw=(w-m.l-m.r)/NC,rh=(h-m.t-m.b)/NR,PX=c=>m.l+c*cw,PY=r=>h-m.b-(r+1)*rh,DX=x=>m.l+(x-100)/700*(w-m.l-m.r),DY=p=>h-m.b-(p-1)/7*(h-m.t-m.b);
+  let g='';for(let c=0;c<NC;c++)for(let r=0;r<NR;r++)g+=`<rect x="${PX(c)}" y="${PY(r)}" width="${cw+.4}" height="${rh+.4}" fill="var(${predict(st.t,c,r)?'--risk':'--safe'})"/>`;
+  g+=`<path d="M${DX(140)},${DY(1)}L${DX(800)},${DY(800/140)}M${DX(400)},${DY(8)}L${DX(400)},${DY(6.6)}L${DX(800)},${DY(6.6)}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 5"/>`;
+  g+=st.t.map(p=>`<circle cx="${PX(p.c)+cw/2}" cy="${PY(p.r)+rh/2}" r="5.5" fill="var(${p.u?'--red':'--green'})" stroke="var(--bg)" stroke-width="2"/>`).join('');
+  g+=[100,400,800].map(v=>`<text x="${DX(v)}" y="${h-m.b+18}" text-anchor="middle" font-size="13" fill="var(--ink2)">${v}</text>`).join('')+`<text x="${m.l+(w-m.l-m.r)/2}" y="${h-6}" text-anchor="middle" font-size="13" fill="var(--ink2)">traffic (req/s)</text>`;
+  g+=[1,4,8].map(v=>`<text x="${m.l-8}" y="${DY(v)+4}" text-anchor="end" font-size="13" fill="var(--ink2)">${v}</text>`).join('')+`<text x="14" y="${m.t+(h-m.t-m.b)/2}" transform="rotate(-90 14 ${m.t+(h-m.t-m.b)/2})" text-anchor="middle" font-size="13" fill="var(--ink2)">pods</text>`;
+  s.innerHTML=g;const a=acc2(st.t);
+  $(kid).innerHTML=`<span>${st.t.length-5} new experiments · ${Math.round(a*100)}% correct</span><span>${st.hit==null?'90% not reached yet':`reached 90% after ${st.hit}`}</span>`})}
+let auto=null;
+$('#lStep').onclick=lStep;$('#lReset').onclick=()=>{clearInterval(auto);auto=null;$('#lAuto').textContent='Auto-run 40';lInit()};
+$('#lAuto').onclick=()=>{if(auto){clearInterval(auto);auto=null;$('#lAuto').textContent='Auto-run 40';return}
+  $('#lAuto').textContent='Stop';let n=0;auto=setInterval(()=>{lStep();if(++n>=40){clearInterval(auto);auto=null;$('#lAuto').textContent='Auto-run 40'}},RM?20:300)};
+const roG=new ResizeObserver(()=>L&&lDraw());roG.observe($('#gSf'));lInit();
+
+/* ---------- 2. CEGIS: the project's real verification run ---------- */
+const CLAUSES=['traffic ≤ 800 and pods ≥ 2','traffic > 487.5 ⇒ cache on','traffic ≤ 70 × pods','DB pool contention < 0.43'];
+const CE=[
+  {cfg:'488.5 req/s, 2 pods, DB pool 10, cache off',res:'p95 667.9 ms, 68.3% errors',why:'Heavy traffic with the cache off overloads checkout.'},
+  {cfg:'140.5 req/s, 2 pods, DB pool 10, cache off',res:'p95 660.5 ms, 0% errors',why:'Even light traffic is too much per pod when every call hits the database.'},
+  {cfg:'515.4 req/s, 7 pods, DB pool 100, cache on',res:'p95 464.3 ms but 4.9% errors',why:'Fast enough, but too many database connections cause failed orders.'},
+  null];
+let pi=0;
+function pDraw(){$('#chips').innerHTML=CLAUSES.slice(0,pi+1).map((c,i)=>`<span class="chip${i===pi&&i?' new':''}">${esc(c)}</span>`).join('<span aria-hidden="true">and</span>');
+  $('#steps').innerHTML=CE.map((x,i)=>`<div class="st ${x?'ce':'ok'} ${i>pi?'dim':''}"><h3>Step ${i+1}</h3>${x?
+    `<small>Z3 found a setup that obeys the rule</small><p>${esc(x.cfg)}</p><small>Testbed measured</small><p><b>${esc(x.res)}</b></p><small>${esc(x.why)} New clause added.</small>`:
+    `<small>Z3 searched again</small><p><b>No counterexample exists.</b></p><small>The rule is verified in the model.</small>`}</div>`).join('')}
+$('#pNext').onclick=()=>{pi=Math.min(3,pi+1);pDraw()};$('#pPrev').onclick=()=>{pi=Math.max(0,pi-1);pDraw()};pDraw();
+
+/* ---------- 3. decision: real engine output ---------- */
+const OPT=[
+  ['Add 1 checkout pod (2 → 3)','301 ms','$0.41/hr',false,'Breaks the verified rule: a DB pool of 20 or less under 400+ req/s causes connection queuing.'],
+  ['Turn away 20% of shoppers','277 ms','$70.28/hr',false,'Same rule broken at 560 req/s, and turning customers away is very costly.'],
+  ['Change nothing','290 ms','$0.28/hr',false,'Same rule broken: the database pool is the real bottleneck.'],
+  ['Raise DB pool 20 → 30 per pod','314 ms','$0.32/hr',true,'Safe: fixes the bottleneck the rule found, for the lowest safe cost.']];
+$('#cards').innerHTML=OPT.map(([a,p,c,ok,w])=>`<div class="card ${ok?'pick':''}"><span class="tag ${ok?'y':'n'}">${ok?'Chosen':'Rejected'}</span><h3>${a}</h3><div class="kv"><span>Predicted p95</span><span>${p}</span></div><div class="kv"><span>Cost</span><span>${c}</span></div><p class="note">${w}</p></div>`).join('');
+
+/* ---------- results: results/aggregated_stats.json, flash_sale profile ---------- */
+const RES=[['fixed',70.5,1153.5,.280],['hpa',67.2,463.4,.615],['queue',67.2,486.0,.726]],SX={v:.7,p:360.4,c:.340};
+const dumb=(max,get,fmt)=>RES.map(r=>{const a=get(r)/max*100,b=get(null)/max*100;
+  return`<div class="db"><span><span class="sw" style="background:var(${S[r[0]].c})"></span>${S[r[0]].name}</span><div class="trk"><i style="left:${Math.min(a,b)}%;width:${Math.abs(a-b)}%"></i><em style="left:${a}%;background:var(${S[r[0]].c})"></em><em style="left:${b}%;background:var(--green)"></em></div><span class="v">${fmt(get(r))} → ${fmt(get(null))}</span></div>`}).join('');
+$('#dbV').innerHTML=dumb(80,r=>r?r[1]:SX.v,v=>`${v}%`);
+$('#dbL').innerHTML=dumb(1200,r=>r?r[2]:SX.p,v=>`${Math.round(v)} ms`);
+$('#cost').innerHTML=RES.map(r=>`<tr><td>${S[r[0]].name}</td><td>$${r[3].toFixed(3)}</td><td>${r[3]<SX.c?`SCOPE-X costs ${((SX.c/r[3]-1)*100).toFixed(1)}% more`:`SCOPE-X ${((1-SX.c/r[3])*100).toFixed(1)}% cheaper`}</td></tr>`).join('');
+$('#eff').innerHTML=[['Bayesian optimisation',20,'--green','20'],['Grid search',23,'--amber','23'],['Random search',53,'--red','not reached in 53']].map(([n,v,c,l])=>`<div class="hb"><span>${n}</span><div><div style="width:${v/53*100}%;background:var(${c});color:${c==='--amber'?'#111':'#fff'}">${l}</div></div></div>`).join('');
+
+drawReads();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

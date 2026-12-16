@@ -73,6 +73,10 @@
     transfer: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>',
     formal: '<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
     logs: '<path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/>',
+    compare: '<path d="M12 3v18M5 21h14M5 7l-3 7a3 3 0 0 0 6 0L5 7Zm14 0-3 7a3 3 0 0 0 6 0l-3-7ZM5 7h14"/>',
+    failures: '<path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17h.01"/>',
+    experiments: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 14h9"/>',
+    policy: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   };
   const icon = (name, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
   const PAGES = [
@@ -93,6 +97,10 @@
     { id: "predict", hash: "#/predict", label: "Prediction vs reality", title: "Prediction vs reality", sub: "Forecast before testing, and an honest scorecard of past forecasts." },
     { id: "transfer", hash: "#/transfer", label: "Cross-app transfer", title: "Does a constraint transfer?", sub: "The same load probe on both websites, compared boundary to boundary." },
     { id: "story", hash: "#/story", label: "Guided demo", title: "One-click guided demo", sub: "Watch the whole pipeline end to end: a healthy site, an injected fault that breaks the SLO, the monitor naming the bottleneck, a sweep that learns the boundary, and recovery — hands-off." },
+    { id: "compare", hash: "#/compare", label: "Before / after", title: "Before / after: baselines vs SCOPE-X", sub: "Fixed replicas, Kubernetes HPA and queue-backlog scaling against SCOPE-X on the same workload, with Welch's t-test. Simulated runs, read from results/." },
+    { id: "failures", hash: "#/failures", label: "Failure visualisation", title: "Failure visualisation", sub: "SLO violations and error rates per strategy and workload, plus how long each strategy takes to recover. Simulated runs, read from results/." },
+    { id: "experiments", hash: "#/experiments", label: "Experiment tracker", title: "Experiment tracker", sub: "Every recorded experiment (train and held-out) and how quickly Bayesian optimisation, random and grid search learn the SLO boundary." },
+    { id: "policy", hash: "#/policy", label: "Policy engine", title: "Policy engine", sub: "Give the adaptive decision engine the cluster's current state and see the action it recommends, the candidates it rejected and why." },
     { id: "results", hash: "#/results", label: "Results & validity", title: "Results and validity", sub: "Every saved experiment run as a reproducible row: config, measured SLO boundary, p95, load-generator saturation and git commit. Export to CSV." },
     { id: "arch", hash: "#/arch", label: "Architecture", title: "Architecture & limitations", sub: "How the pieces fit together, and an honest list of what this testbed does and does not prove." },
   ];
@@ -1921,7 +1929,8 @@ ${F("11 · Symbols", `
 
   // ------------------------------------------------------------------ router
   const R = window.BZResearch({ api, esc, view, C, every });
-  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage], ai: ["ai", aiPage], sites: ["sites", sitesPage], math: ["math", mathPage], logs: ["logs", R.logsPage], formal: ["formal", R.formalPage], thesis: ["thesis", R.thesisPage], map: ["map", R.mapPage], advisor: ["advisor", R.advisorPage], predict: ["predict", R.predictPage], transfer: ["transfer", R.transferPage], story: ["story", storyPage], results: ["results", resultsPage], arch: ["arch", archPage] };
+  const SP = window.BZStrategies({ api, esc, view, C });
+  const ROUTES = { "": ["overview", overviewPage], live: ["live", () => labPage(liveTab)], model: ["model", () => labPage(modelTab)], shield: ["shield", () => labPage(shieldTab)], repo: ["repo", () => labPage(repoTab)], inject: ["inject", injectPage], ai: ["ai", aiPage], sites: ["sites", sitesPage], math: ["math", mathPage], logs: ["logs", R.logsPage], formal: ["formal", R.formalPage], thesis: ["thesis", R.thesisPage], map: ["map", R.mapPage], advisor: ["advisor", R.advisorPage], predict: ["predict", R.predictPage], transfer: ["transfer", R.transferPage], story: ["story", storyPage], compare: ["compare", SP.comparePage], failures: ["failures", SP.failuresPage], experiments: ["experiments", SP.experimentsPage], policy: ["policy", SP.policyPage], results: ["results", resultsPage], arch: ["arch", archPage] };
   async function route() {
     const parts = (location.hash || "#/").slice(1).split("?")[0].split("/").filter(Boolean);
     const [page, render] = ROUTES[parts[0] || ""] || [null, null];
